@@ -1,0 +1,27 @@
+@import 'tailwindcss';
+@import '@fontsource/poppins/400.css';
+@import '@fontsource/poppins/500.css';
+@import '@fontsource/poppins/600.css';
+@import '@fontsource/poppins/700.css';
+@import '@fontsource/lato/400.css';
+@import '@fontsource/lato/700.css';
+
+@source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
+@source '../../storage/framework/views/*.php';
+@source '../js/**/*.vue';
+@source '../js/**/*.ts';
+
+@theme {
+    /* Colores corporativos */
+    --color-primary: #01b1f3;
+    --color-primary-dark: #0199d4;
+    --color-primary-light: #e6f7fe;
+
+    --color-accent: #ffb800;
+    --color-accent-dark: #e6a600;
+    --color-accent-light: #fff8e6;
+
+    /* Tipografías permitidas: Poppins (principal) y Lato (secundaria) */
+    --font-sans: 'Poppins', ui-sans-serif, system-ui, sans-serif;
+    --font-lato: 'Lato', ui-sans-serif, system-ui, sans-serif;
+}

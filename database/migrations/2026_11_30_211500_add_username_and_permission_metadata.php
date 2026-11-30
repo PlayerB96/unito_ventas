@@ -1,0 +1,32 @@
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::table('users', function (Blueprint $table): void {
+            $table->string('username')->unique()->after('name');
+        });
+
+        Schema::table('permissions', function (Blueprint $table): void {
+            $table->string('label')->nullable()->after('name');
+            $table->string('description')->nullable()->after('label');
+            $table->string('category', 30)->default('vista')->after('description');
+        });
+    }
+
+    public function down(): void
+    {
+        Schema::table('users', function (Blueprint $table): void {
+            $table->dropColumn('username');
+        });
+
+        Schema::table('permissions', function (Blueprint $table): void {
+            $table->dropColumn(['label', 'description', 'category']);
+        });
+    }
+};
