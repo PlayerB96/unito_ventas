@@ -40,3 +40,9 @@ Configura en `.env` el identificador de tienda (`STORE_BASE_CODE`, `STORE_NAME`)
 | Type-check Vue/TS | `npm run type-check` |
 | Análisis estático PHP | `composer analyse` |
 | Tests backend | `php artisan test` |
+
+## Documentación de módulos
+
+| Módulo | Documentación |
+| :--- | :--- |
+| `SalesBySeller` (Ventas por Vendedor) | [`docs/modules/sales-by-seller/`](docs/modules/sales-by-seller/README.md) — fuentes de datos, mapeo del reporte, reglas de negocio y queries de referencia |
