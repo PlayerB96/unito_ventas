@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { Head, usePage } from '@inertiajs/vue3';
-import { RefreshCw } from 'lucide-vue-next';
+import { Info, RefreshCw } from 'lucide-vue-next';
 import { use } from 'echarts/core';
 import { CanvasRenderer } from 'echarts/renderers';
 import { BarChart } from 'echarts/charts';
@@ -15,19 +15,48 @@ interface DayRow {
     dow: string;
     day: string;
     presupuesto: number;
-    venta: number;
-    diferencia: number;
-    diferencia_pct: number;
+    venta: number | null;
+    diferencia: number | null;
+    diferencia_pct: number | null;
 }
 
 interface OverviewDataset {
     kpis: {
-        venta_7d: number;
+        venta_7d: number | null;
         presupuesto_7d: number;
-        diferencia: number;
+        diferencia: number | null;
         presupuesto_hoy: number;
     };
     days: DayRow[];
+}
+
+interface OverviewSyncStatus {
+    last_success_at: string | null;
+    last_success_label: string | null;
+    is_stale: boolean;
+    has_budget: boolean;
+    alert_hours: number;
+    last_error: string | null;
+}
+
+interface OverviewErrors {
+    venta: string | null;
+}
+
+interface KpiSourceRow {
+    label: string;
+    value: string;
+}
+
+interface KpiSourceInfo {
+    rows: KpiSourceRow[];
+}
+
+interface OverviewSources {
+    venta_7d: KpiSourceInfo;
+    presupuesto_7d: KpiSourceInfo;
+    diferencia: KpiSourceInfo;
+    presupuesto_hoy: KpiSourceInfo;
 }
 
 interface OverviewPayload {
@@ -35,6 +64,9 @@ interface OverviewPayload {
     monthLabel: string;
     segments: string[];
     datasets: Record<string, OverviewDataset>;
+    errors?: OverviewErrors;
+    sources?: OverviewSources;
+    sync?: OverviewSyncStatus;
 }
 
 interface PageProps {
@@ -57,6 +89,30 @@ const selectedDayIndex = ref<number | null>(null);
 
 const activeDataset = computed<OverviewDataset>(() => {
     return props.overview.datasets[selectedSegment.value] ?? props.overview.datasets.ALL;
+});
+
+const syncStatus = computed<OverviewSyncStatus>(() => {
+    return props.overview.sync ?? {
+        last_success_at: null,
+        last_success_label: null,
+        is_stale: true,
+        has_budget: false,
+        alert_hours: 192,
+        last_error: null,
+    };
+});
+
+const sourceErrors = computed<OverviewErrors>(() => {
+    return props.overview.errors ?? { venta: null };
+});
+
+const kpiSources = computed<OverviewSources>(() => {
+    return props.overview.sources ?? {
+        venta_7d: { rows: [] },
+        presupuesto_7d: { rows: [] },
+        diferencia: { rows: [] },
+        presupuesto_hoy: { rows: [] },
+    };
 });
 
 const selectedDay = computed<DayRow | null>(() => {
@@ -84,6 +140,14 @@ const displayKpis = computed(() => {
 
 function formatNumber(value: number): string {
     return new Intl.NumberFormat('de-DE').format(value);
+}
+
+function formatKpi(value: number | null | undefined): string {
+    if (value === null || value === undefined) {
+        return '-';
+    }
+
+    return formatNumber(value);
 }
 
 function formatPercent(value: number): string {
@@ -124,7 +188,8 @@ const salesVsBudgetOption = computed(() => {
             formatter: (param: { seriesName: string; value: number; dataIndex: number }) => {
                 const d = days[param.dataIndex];
                 if (!d) return '';
-                const cumplimiento = d.presupuesto > 0 ? (d.venta / d.presupuesto) * 100 : 0;
+                const venta = d.venta ?? 0;
+                const cumplimiento = d.presupuesto > 0 ? (venta / d.presupuesto) * 100 : 0;
                 return `<table class="text-xs leading-5">
                     <tr>
                         <td class="pr-4 text-right text-gray-300">Mes Dia</td>
@@ -234,7 +299,7 @@ const salesVsBudgetOption = computed(() => {
                 data: days.map((d, idx) => {
                     const dimmed = selectedDayIndex.value !== null && selectedDayIndex.value !== idx;
                     return {
-                        value: d.venta,
+                        value: d.venta ?? 0,
                         itemStyle: {
                             color: '#0199d4',
                             opacity: dimmed ? 0.35 : 1,
@@ -269,7 +334,7 @@ const differenceByDayOption = computed(() => {
             },
             formatter: (param: { dataIndex: number }) => {
                 const d = days[param.dataIndex];
-                if (!d) return '';
+                if (!d || d.diferencia === null || d.diferencia_pct === null || d.venta === null) return '';
                 const sign = d.diferencia >= 0 ? '+' : '';
                 const arrow = d.diferencia >= 0 ? '▲' : '▼';
                 const cumplimiento = d.presupuesto > 0 ? (d.venta / d.presupuesto) * 100 : 0;
@@ -321,19 +386,21 @@ const differenceByDayOption = computed(() => {
                 type: 'bar',
                 barMaxWidth: 26,
                 data: days.map((d, idx) => {
-                    const isPositive = d.diferencia >= 0;
+                    const diff = d.diferencia ?? 0;
+                    const pct = d.diferencia_pct ?? 0;
+                    const isPositive = diff >= 0;
                     const arrow = isPositive ? '▲' : '▼';
                     const sign = isPositive ? '+' : '';
                     const dimmed = selectedDayIndex.value !== null && selectedDayIndex.value !== idx;
                     return {
-                        value: d.diferencia,
+                        value: diff,
                         itemStyle: {
                             color: isPositive ? '#86efac' : '#f3b8c0',
                             opacity: dimmed ? 0.35 : 1,
                             borderRadius: isPositive ? [4, 4, 0, 0] : [0, 0, 4, 4],
                         },
                         label: {
-                            show: !dimmed,
+                            show: !dimmed && d.diferencia !== null,
                             position: isPositive ? 'top' : 'bottom',
                             distance: 6,
                             backgroundColor: '#f9fafb',
@@ -341,7 +408,7 @@ const differenceByDayOption = computed(() => {
                             borderWidth: 1,
                             borderRadius: 6,
                             padding: [4, 8],
-                            formatter: `{val|${sign}${formatNumber(d.diferencia)} ${arrow}}\n{pct|${sign}${d.diferencia_pct} %}`,
+                            formatter: `{val|${sign}${formatNumber(diff)} ${arrow}}\n{pct|${sign}${pct} %}`,
                             rich: {
                                 val: {
                                     color: isPositive ? '#15803d' : '#dc2626',
@@ -375,18 +442,52 @@ const differenceByDayOption = computed(() => {
         <div class="space-y-3">
             <!-- Barra superior del reporte -->
             <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-2">
-                <div class="flex items-center gap-2.5">
+                <div class="flex flex-wrap items-center gap-2.5">
                     <span class="inline-block w-1.5 h-6 rounded-full bg-accent" />
                     <h1 class="text-lg font-bold text-primary-dark">
                         Venta (S/.) - Últimos 7 días
                     </h1>
-                    <span class="rounded-full bg-amber-100 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-800">
-                        Datos Mock
+                    <span
+                        v-if="syncStatus.has_budget && !syncStatus.is_stale"
+                        class="rounded-full bg-green-100 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-green-800"
+                    >
+                        Datos reales
+                    </span>
+                    <span
+                        v-else-if="syncStatus.has_budget && syncStatus.is_stale"
+                        class="rounded-full bg-amber-100 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-800"
+                    >
+                        Presupuesto desfasado
+                    </span>
+                    <span
+                        v-else
+                        class="rounded-full bg-amber-100 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-800"
+                    >
+                        Sin presupuesto sincronizado
                     </span>
                 </div>
-                <p class="text-sm font-lato text-gray-600">
-                    <strong class="font-semibold text-gray-800">Actualizado al:</strong> {{ overview.updatedAtLabel }}
-                </p>
+                <div class="text-sm font-lato text-gray-600 space-y-0.5 md:text-right">
+                    <p>
+                        <strong class="font-semibold text-gray-800">Actualizado al:</strong> {{ overview.updatedAtLabel }}
+                    </p>
+                    <p v-if="syncStatus.last_success_label">
+                        <strong class="font-semibold text-gray-800">Presupuesto sync:</strong>
+                        {{ syncStatus.last_success_label }}
+                    </p>
+                </div>
+            </div>
+
+            <div
+                v-if="!syncStatus.has_budget"
+                class="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-sm text-amber-900"
+            >
+                Se muestra la venta de tienda. Ejecuta <code class="font-semibold">php artisan reports:sync</code> para cargar el presupuesto desde central.
+            </div>
+            <div
+                v-else-if="syncStatus.is_stale"
+                class="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-sm text-amber-900"
+            >
+                El presupuesto local tiene más de {{ syncStatus.alert_hours }} horas sin sincronizar. El reporte sigue operativo con el último snapshot.
             </div>
 
             <!-- Banda Base + 4 Tarjetas KPI -->
@@ -406,53 +507,173 @@ const differenceByDayOption = computed(() => {
 
                     <div class="lg:col-span-9 grid grid-cols-2 lg:grid-cols-4 gap-3">
                         <!-- Venta Ult. 7 días -->
-                        <div class="rounded-xl border border-gray-200 bg-white p-3.5 shadow-2xs">
-                            <p class="text-sm font-medium text-primary-dark">
+                        <div
+                            class="relative rounded-xl border bg-white p-3.5 shadow-2xs"
+                            :class="sourceErrors.venta ? 'border-red-200' : 'border-gray-200'"
+                        >
+                            <div class="group/source absolute right-2 top-2 z-10">
+                                <button
+                                    type="button"
+                                    class="inline-flex h-5 w-5 items-center justify-center rounded-full text-gray-400 hover:text-primary-dark hover:bg-primary-light/60 transition-colors cursor-help"
+                                    aria-label="Fuente de datos de venta"
+                                >
+                                    <Info class="h-3.5 w-3.5" />
+                                </button>
+                                <div
+                                    class="pointer-events-none absolute left-full top-0 ml-1.5 hidden w-56 rounded-md border border-gray-200/80 bg-white/90 px-2 py-1 text-left shadow-sm backdrop-blur-sm group-hover/source:block"
+                                >
+                                    <p class="mb-0.5 text-[9px] font-semibold uppercase tracking-wide text-gray-500 leading-none">
+                                        Fuente
+                                    </p>
+                                    <div
+                                        v-for="(row, idx) in kpiSources.venta_7d.rows"
+                                        :key="`venta-src-${idx}`"
+                                        class="grid grid-cols-[4.25rem_1fr] gap-x-1 leading-none"
+                                    >
+                                        <span class="text-[10px] font-lato text-gray-400 py-px">{{ row.label }}</span>
+                                        <span class="text-[10px] font-lato text-gray-700 break-all py-px">{{ row.value }}</span>
+                                    </div>
+                                </div>
+                            </div>
+                            <p class="text-sm font-medium text-primary-dark pr-6">
                                 Venta Ult. 7 días
                             </p>
                             <p class="text-3xl font-bold text-primary-dark mt-1 tracking-tight">
-                                {{ formatNumber(displayKpis.venta_7d) }}
+                                {{ formatKpi(displayKpis.venta_7d) }}
+                            </p>
+                            <p
+                                v-if="sourceErrors.venta"
+                                class="mt-2 text-[11px] leading-snug font-lato text-red-600 break-words"
+                            >
+                                {{ sourceErrors.venta }}
                             </p>
                         </div>
 
-                        <!-- Presupuesto Ult. 7 días -->
-                        <div class="rounded-xl border border-gray-200 bg-white p-3.5 shadow-2xs">
-                            <p class="text-sm font-medium text-gray-500">
+                        <!-- Presupuesto Ult. 7 días — pendiente: validar frecuencia real de PPTOXBASE_2019 vs sync lun 06:00 -->
+                        <div class="relative rounded-xl border border-orange-200 bg-orange-50 p-3.5 shadow-2xs">
+                            <div class="group/source absolute right-2 top-2 z-10">
+                                <button
+                                    type="button"
+                                    class="inline-flex h-5 w-5 items-center justify-center rounded-full text-orange-400 hover:text-orange-700 hover:bg-orange-100 transition-colors cursor-help"
+                                    aria-label="Fuente de datos de presupuesto"
+                                >
+                                    <Info class="h-3.5 w-3.5" />
+                                </button>
+                                <div
+                                    class="pointer-events-none absolute right-full top-0 mr-1.5 hidden w-56 rounded-md border border-orange-200/80 bg-white/90 px-2 py-1 text-left shadow-sm backdrop-blur-sm group-hover/source:block"
+                                >
+                                    <p class="mb-0.5 text-[9px] font-semibold uppercase tracking-wide text-orange-600 leading-none">
+                                        Fuente
+                                    </p>
+                                    <div
+                                        v-for="(row, idx) in kpiSources.presupuesto_7d.rows"
+                                        :key="`ppto-src-${idx}`"
+                                        class="grid grid-cols-[4.25rem_1fr] gap-x-1 leading-none"
+                                    >
+                                        <span class="text-[10px] font-lato text-gray-400 py-px">{{ row.label }}</span>
+                                        <span class="text-[10px] font-lato text-gray-700 break-all py-px">{{ row.value }}</span>
+                                    </div>
+                                </div>
+                            </div>
+                            <p class="text-sm font-medium text-orange-800 pr-6">
                                 Presupuesto Ult. 7 días
                             </p>
-                            <p class="text-3xl font-bold text-gray-400 mt-1 tracking-tight">
-                                {{ formatNumber(displayKpis.presupuesto_7d) }}
+                            <p class="text-3xl font-bold text-orange-700/80 mt-1 tracking-tight">
+                                {{ formatKpi(displayKpis.presupuesto_7d) }}
                             </p>
                         </div>
 
                         <!-- Diferencia -->
                         <div
-                            class="rounded-xl border p-3.5 shadow-2xs"
-                            :class="displayKpis.diferencia >= 0
-                                ? 'border-green-200 bg-green-50'
-                                : 'border-red-200 bg-red-100/70'"
+                            class="relative rounded-xl border p-3.5 shadow-2xs"
+                            :class="displayKpis.diferencia === null
+                                ? 'border-gray-200 bg-white'
+                                : displayKpis.diferencia >= 0
+                                    ? 'border-green-200 bg-green-50'
+                                    : 'border-red-200 bg-red-100/70'"
                         >
+                            <div class="group/source absolute right-2 top-2 z-10">
+                                <button
+                                    type="button"
+                                    class="inline-flex h-5 w-5 items-center justify-center rounded-full text-gray-400 hover:text-primary-dark hover:bg-white/70 transition-colors cursor-help"
+                                    aria-label="Fuente de datos de diferencia"
+                                >
+                                    <Info class="h-3.5 w-3.5" />
+                                </button>
+                                <div
+                                    class="pointer-events-none absolute left-full top-0 ml-1.5 hidden w-56 rounded-md border border-gray-200/80 bg-white/90 px-2 py-1 text-left shadow-sm backdrop-blur-sm group-hover/source:block"
+                                >
+                                    <p class="mb-0.5 text-[9px] font-semibold uppercase tracking-wide text-gray-500 leading-none">
+                                        Fuente
+                                    </p>
+                                    <div
+                                        v-for="(row, idx) in kpiSources.diferencia.rows"
+                                        :key="`diff-src-${idx}`"
+                                        class="grid grid-cols-[4.25rem_1fr] gap-x-1 leading-none"
+                                    >
+                                        <span class="text-[10px] font-lato text-gray-400 py-px">{{ row.label }}</span>
+                                        <span class="text-[10px] font-lato text-gray-700 break-all py-px">{{ row.value }}</span>
+                                    </div>
+                                </div>
+                            </div>
                             <p
-                                class="text-sm font-medium"
-                                :class="displayKpis.diferencia >= 0 ? 'text-green-700' : 'text-red-600'"
+                                class="text-sm font-medium pr-6"
+                                :class="displayKpis.diferencia === null
+                                    ? 'text-gray-500'
+                                    : displayKpis.diferencia >= 0 ? 'text-green-700' : 'text-red-600'"
                             >
                                 Diferencia
                             </p>
                             <p
                                 class="text-3xl font-bold mt-1 tracking-tight"
-                                :class="displayKpis.diferencia >= 0 ? 'text-green-700' : 'text-red-600'"
+                                :class="displayKpis.diferencia === null
+                                    ? 'text-gray-400'
+                                    : displayKpis.diferencia >= 0 ? 'text-green-700' : 'text-red-600'"
                             >
-                                {{ displayKpis.diferencia > 0 ? '+' : '' }}{{ formatNumber(displayKpis.diferencia) }}
+                                <template v-if="displayKpis.diferencia === null">-</template>
+                                <template v-else>
+                                    {{ displayKpis.diferencia > 0 ? '+' : '' }}{{ formatNumber(displayKpis.diferencia) }}
+                                </template>
+                            </p>
+                            <p
+                                v-if="sourceErrors.venta"
+                                class="mt-2 text-[11px] leading-snug font-lato text-red-600 break-words"
+                            >
+                                Sin venta disponible
                             </p>
                         </div>
 
-                        <!-- Presupuesto Hoy -->
-                        <div class="rounded-xl border border-primary/30 bg-primary-light p-3.5 shadow-2xs">
-                            <p class="text-sm font-medium text-primary-dark">
+                        <!-- Presupuesto Hoy — pendiente: misma consulta PPTOXBASE_2019 / sync -->
+                        <div class="relative rounded-xl border border-orange-200 bg-orange-50 p-3.5 shadow-2xs">
+                            <div class="group/source absolute right-2 top-2 z-10">
+                                <button
+                                    type="button"
+                                    class="inline-flex h-5 w-5 items-center justify-center rounded-full text-orange-400 hover:text-orange-700 hover:bg-orange-100 transition-colors cursor-help"
+                                    aria-label="Fuente de datos de presupuesto hoy"
+                                >
+                                    <Info class="h-3.5 w-3.5" />
+                                </button>
+                                <div
+                                    class="pointer-events-none absolute right-full top-0 mr-1.5 hidden w-56 rounded-md border border-orange-200/80 bg-white/90 px-2 py-1 text-left shadow-sm backdrop-blur-sm group-hover/source:block"
+                                >
+                                    <p class="mb-0.5 text-[9px] font-semibold uppercase tracking-wide text-orange-600 leading-none">
+                                        Fuente
+                                    </p>
+                                    <div
+                                        v-for="(row, idx) in kpiSources.presupuesto_hoy.rows"
+                                        :key="`ppto-hoy-src-${idx}`"
+                                        class="grid grid-cols-[4.25rem_1fr] gap-x-1 leading-none"
+                                    >
+                                        <span class="text-[10px] font-lato text-gray-400 py-px">{{ row.label }}</span>
+                                        <span class="text-[10px] font-lato text-gray-700 break-all py-px">{{ row.value }}</span>
+                                    </div>
+                                </div>
+                            </div>
+                            <p class="text-sm font-medium text-orange-800 pr-6">
                                 Presupuesto Hoy
                             </p>
-                            <p class="text-3xl font-bold text-primary-dark mt-1 tracking-tight">
-                                {{ displayKpis.presupuesto_hoy !== null ? formatNumber(displayKpis.presupuesto_hoy) : '--' }}
+                            <p class="text-3xl font-bold text-orange-700/80 mt-1 tracking-tight">
+                                {{ formatKpi(displayKpis.presupuesto_hoy) }}
                             </p>
                         </div>
                     </div>
@@ -494,6 +715,12 @@ const differenceByDayOption = computed(() => {
 
                 <!-- Gráfico 1: Venta vs Presupuesto -->
                 <div class="px-4 pt-3 pb-1">
+                    <p
+                        v-if="sourceErrors.venta"
+                        class="mb-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-lato text-red-600 break-words"
+                    >
+                        {{ sourceErrors.venta }}
+                    </p>
                     <div class="w-full h-60">
                         <VChart
                             :option="salesVsBudgetOption"

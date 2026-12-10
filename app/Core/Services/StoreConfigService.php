@@ -39,6 +39,20 @@ class StoreConfigService
         ];
     }
 
+    /**
+     * Código Local de PPTOXBASE_2019 (ej. "BASE 06").
+     */
+    public function resolveLocalCode(?string $baseCode = null): string
+    {
+        $normalized = strtoupper(trim($baseCode ?? (string) config('store.base_code', 'Base 03')));
+
+        if (preg_match('/(\d{1,2})/', $normalized, $matches) === 1) {
+            return 'BASE '.str_pad($matches[1], 2, '0', STR_PAD_LEFT);
+        }
+
+        return $normalized;
+    }
+
     private function resolveCodUbi(string $baseCode): string
     {
         $normalized = strtoupper(trim($baseCode));
