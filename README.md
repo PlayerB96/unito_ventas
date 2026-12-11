@@ -40,7 +40,7 @@ Al levantar el contenedor, el entrypoint hace automáticamente:
 2. `php artisan migrate --force`
 3. `php artisan db:seed --force` (admin / coordinador, roles, catálogo)
 4. `php artisan reports:sync` (venta LAN + ppto central → SQLite; si falla alguno, el contenedor **sigue** y conserva snapshots previos)
-5. Servicio `unito_ventas_scheduler` con `schedule:work` (sync diario 06:00)
+5. Servicio `unito_ventas_scheduler` con `schedule:work`: venta **diario 06:00**; ppto **días 1–3 06:00** (PPTOXBASE se carga a fin de mes)
 
 ```bash
 # Desarrollo (código montado + Xdebug)
@@ -69,7 +69,9 @@ Desactivar pasos del bootstrap (opcionales):
 | Docker (dev) | `docker compose up -d --build` |
 | Servidor dev backend | `php artisan serve` |
 | Servidor dev Vite | `npm run dev` |
-| Sync venta + presupuesto → SQLite | `php artisan reports:sync` |
+| Sync venta + presupuesto → SQLite | `php artisan reports:sync` (`--only=venta\|presupuesto`) |
+| Schedule venta | Diario 06:00 |
+| Schedule ppto | Días 1–3 de cada mes 06:00 (origen PPTOXBASE fin de mes) |
 | Build producción offline | `npm run build` |
 | Type-check Vue/TS | `npm run type-check` |
 | Análisis estático PHP | `composer analyse` |

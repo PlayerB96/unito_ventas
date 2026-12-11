@@ -7,40 +7,59 @@ use Illuminate\Console\Command;
 
 class ReportsSyncCommand extends Command
 {
-    protected $signature = 'reports:sync';
+    protected $signature = 'reports:sync
+                            {--only=all : Qué sincronizar: all|venta|presupuesto}';
 
-    protected $description = 'Sincroniza venta diaria (LAN tienda) y presupuesto central (PPTOXBASE_2019) hacia SQLite local';
+    protected $description = 'Sincroniza venta diaria (LAN tienda) y/o presupuesto central (PPTOXBASE_2019) hacia SQLite local';
 
     public function handle(ReportsSyncService $syncService): int
     {
-        $this->info('Iniciando reports:sync (venta LAN + presupuesto central)…');
+        $only = strtolower((string) $this->option('only'));
 
-        $result = $syncService->syncAll();
+        if (! in_array($only, ['all', 'venta', 'presupuesto'], true)) {
+            $this->error('Opción --only inválida. Use: all, venta o presupuesto.');
 
-        $venta = $result['venta'];
-        $presupuesto = $result['presupuesto'];
-
-        if ($venta['ok']) {
-            $this->info('[venta] '.$venta['message']);
-            $this->line("  Rango: {$venta['from']} → {$venta['to']}");
-        } else {
-            $this->error('[venta] Sync falló (se conserva el snapshot anterior).');
-            $this->line('  '.$venta['message']);
+            return self::FAILURE;
         }
 
-        if ($presupuesto['ok']) {
-            $this->info('[presupuesto] '.$presupuesto['message']);
-            $this->line("  Rango: {$presupuesto['from']} → {$presupuesto['to']}");
-        } else {
-            $this->error('[presupuesto] Sync falló (se conserva el snapshot anterior).');
-            $this->line('  '.$presupuesto['message']);
+        $this->info(match ($only) {
+            'venta' => 'Iniciando reports:sync --only=venta (LAN tienda)…',
+            'presupuesto' => 'Iniciando reports:sync --only=presupuesto (PPTOXBASE_2019)…',
+            default => 'Iniciando reports:sync (venta LAN + presupuesto central)…',
+        });
+
+        $venta = $only === 'presupuesto'
+            ? null
+            : $syncService->syncVentaDiaria();
+
+        $presupuesto = $only === 'venta'
+            ? null
+            : $syncService->syncPresupuestoUsuario();
+
+        $ok = true;
+
+        if ($venta !== null) {
+            if ($venta['ok']) {
+                $this->info('[venta] '.$venta['message']);
+                $this->line("  Rango: {$venta['from']} → {$venta['to']}");
+            } else {
+                $ok = false;
+                $this->error('[venta] Sync falló (se conserva el snapshot anterior).');
+                $this->line('  '.$venta['message']);
+            }
         }
 
-        if ($result['ok']) {
-            return self::SUCCESS;
+        if ($presupuesto !== null) {
+            if ($presupuesto['ok']) {
+                $this->info('[presupuesto] '.$presupuesto['message']);
+                $this->line("  Rango: {$presupuesto['from']} → {$presupuesto['to']}");
+            } else {
+                $ok = false;
+                $this->error('[presupuesto] Sync falló (se conserva el snapshot anterior).');
+                $this->line('  '.$presupuesto['message']);
+            }
         }
 
-        // Parcial o total: failure para que cron/monitoreo lo vea, pero snapshots previos intactos.
-        return self::FAILURE;
+        return $ok ? self::SUCCESS : self::FAILURE;
     }
 }

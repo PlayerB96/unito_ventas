@@ -42,6 +42,14 @@ Route::middleware('auth')->group(function (): void {
                 ->middleware('role_or_permission:administrador|vista.ventas_vendedor.inicio')
                 ->name('overview');
 
+            Route::get('/inicio/plantilla-presupuesto.csv', [SalesBySellerController::class, 'downloadPresupuestoTemplate'])
+                ->middleware('role_or_permission:administrador|vista.ventas_vendedor.inicio')
+                ->name('overview.presupuesto-template');
+
+            Route::post('/inicio/importar-presupuesto', [SalesBySellerController::class, 'importPresupuesto'])
+                ->middleware('role_or_permission:administrador|vista.ventas_vendedor.inicio')
+                ->name('overview.presupuesto-import');
+
             Route::get('/ppto-vendedor', [SalesBySellerController::class, 'dailyBudget'])
                 ->middleware('role_or_permission:administrador|vista.ventas_vendedor.ppto_vendedor')
                 ->name('daily-budget');

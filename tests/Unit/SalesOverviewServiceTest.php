@@ -78,9 +78,11 @@ class SalesOverviewServiceTest extends TestCase
         $this->assertSame('SQLite', $ventaRows['Motor']['value']);
         $this->assertSame('snapshot_venta_diaria', $ventaRows['Tabla']['value']);
         $this->assertSame(TiendaSalesRepository::spVentaDiariaUsuario(), $ventaRows['Origen SP']['value']);
-        $this->assertSame('reports:sync · diario 06:00', $ventaRows['Sync']['value']);
+        $this->assertSame('reports:sync --only=venta · diario 06:00', $ventaRows['Sync']['value']);
         $this->assertSame('sync_presupuesto_usuario', $pptoRows['Tabla']['value']);
-        $this->assertSame('reports:sync · diario 06:00', $pptoRows['Sync']['value']);
+        $this->assertSame('reports:sync --only=presupuesto · días 1–3 06:00', $pptoRows['Sync']['value']);
+        $this->assertSame('Fin de mes (29/30/31) → mes siguiente', $pptoRows['Carga origen']['value']);
+        $this->assertSame(960, $data['sync']['ppto_alert_hours']);
         $this->assertSame('10/12/2026 10:00', $pptoRows['Último sync']['value']);
         $this->assertSame('10/12/2026 06:15', $ventaRows['Último sync']['value']);
         $chartRows = collect($data['sources']['charts']['rows'])->keyBy('label');

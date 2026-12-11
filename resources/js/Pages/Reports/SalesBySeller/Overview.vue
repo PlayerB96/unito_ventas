@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue';
-import { Head, usePage } from '@inertiajs/vue3';
-import { Info, RefreshCw } from 'lucide-vue-next';
+import { Head, router, usePage } from '@inertiajs/vue3';
+import { Download, Info, RefreshCw, TriangleAlert, Upload } from 'lucide-vue-next';
 import { use } from 'echarts/core';
 import { CanvasRenderer } from 'echarts/renderers';
 import { BarChart } from 'echarts/charts';
@@ -41,6 +41,7 @@ interface OverviewSyncStatus {
     venta_is_stale: boolean;
     venta_last_error: string | null;
     alert_hours: number;
+    ppto_alert_hours: number;
     last_error: string | null;
 }
 
@@ -92,6 +93,8 @@ const page = usePage<PageProps>();
 const store = computed(() => page.props.store);
 const selectedSegment = ref<string>('ALL');
 const selectedDayIndex = ref<number | null>(null);
+const presupuestoFileInput = ref<HTMLInputElement | null>(null);
+const importingPresupuesto = ref(false);
 const viewportWidth = ref<number>(typeof window !== 'undefined' ? window.innerWidth : 1280);
 const isMobile = computed(() => viewportWidth.value < 640);
 const isTablet = computed(() => viewportWidth.value >= 640 && viewportWidth.value < 1024);
@@ -113,8 +116,16 @@ const activeDataset = computed<OverviewDataset>(() => {
     return props.overview.datasets[selectedSegment.value] ?? props.overview.datasets.ALL;
 });
 
+const previewStaleAlerts = computed(() => {
+    if (typeof window === 'undefined') {
+        return false;
+    }
+
+    return new URLSearchParams(window.location.search).get('preview_stale') === '1';
+});
+
 const syncStatus = computed<OverviewSyncStatus>(() => {
-    return props.overview.sync ?? {
+    const base = props.overview.sync ?? {
         last_success_at: null,
         last_success_label: null,
         data_updated_label: null,
@@ -125,13 +136,96 @@ const syncStatus = computed<OverviewSyncStatus>(() => {
         venta_is_stale: true,
         venta_last_error: null,
         alert_hours: 192,
+        ppto_alert_hours: 960,
         last_error: null,
     };
+
+    if (!previewStaleAlerts.value) {
+        return base;
+    }
+
+    return {
+        ...base,
+        has_budget: true,
+        has_venta: true,
+        is_stale: true,
+        venta_is_stale: true,
+        data_updated_label: base.data_updated_label ?? '01/11/2026 06:00 (preview)',
+        alert_hours: base.alert_hours || 192,
+        ppto_alert_hours: base.ppto_alert_hours || 960,
+    };
+});
+
+const showManualPptoUpload = computed(() => {
+    const sync = syncStatus.value;
+
+    return !sync.has_budget || sync.is_stale;
 });
 
 const sourceErrors = computed<OverviewErrors>(() => {
     return props.overview.errors ?? { venta: null };
 });
+
+function formatDurationFromHours(totalHours: number): string {
+    const safeHours = Math.max(0, totalHours);
+    const totalMinutes = Math.round(safeHours * 60);
+    const days = Math.floor(totalMinutes / (24 * 60));
+    const hours = Math.floor((totalMinutes % (24 * 60)) / 60);
+    const minutes = totalMinutes % 60;
+
+    return [
+        `${days} ${days === 1 ? 'día' : 'días'}`,
+        `${hours} h`,
+        `${minutes} min`,
+    ].join(' ');
+}
+
+const syncAlertItems = computed<string[]>(() => {
+    const items: string[] = [];
+    const sync = syncStatus.value;
+
+    if (!sync.has_venta) {
+        items.push('Sin venta sincronizada. Ejecuta php artisan reports:sync (requiere LAN tienda).');
+    } else if (sync.venta_is_stale) {
+        items.push(`Venta: más de ${formatDurationFromHours(sync.alert_hours)} sin sync (diario 06:00). Se usa el último snapshot.`);
+    }
+
+    if (!sync.has_budget) {
+        items.push('Sin presupuesto sincronizado. Ejecuta php artisan reports:sync --only=presupuesto.');
+    } else if (sync.is_stale) {
+        items.push(`Presupuesto: más de ${formatDurationFromHours(sync.ppto_alert_hours)} sin sync (carga fin de mes; Unito días 1–3). Se usa el último snapshot.`);
+    }
+
+    return items;
+});
+
+function openPresupuestoFilePicker(): void {
+    presupuestoFileInput.value?.click();
+}
+
+function onPresupuestoFileSelected(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+
+    if (!file) {
+        return;
+    }
+
+    importingPresupuesto.value = true;
+
+    router.post(
+        route('reports.sales-by-seller.overview.presupuesto-import'),
+        { file },
+        {
+            forceFormData: true,
+            preserveScroll: true,
+            onFinish: () => {
+                importingPresupuesto.value = false;
+                input.value = '';
+            },
+        },
+    );
+}
 
 const kpiSources = computed<OverviewSources>(() => {
     return props.overview.sources ?? {
@@ -505,28 +599,67 @@ const differenceByDayOption = computed(() => {
             </div>
 
             <div
-                v-if="!syncStatus.has_venta"
-                class="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-sm text-amber-900"
+                v-if="syncAlertItems.length > 0"
+                class="flex gap-2.5 rounded-lg border border-amber-300/80 bg-gradient-to-r from-amber-50 to-orange-50/80 px-3 py-2 shadow-xs"
+                role="status"
             >
-                Sin venta sincronizada en SQLite. Ejecuta <code class="font-semibold">php artisan reports:sync</code> (requiere LAN tienda).
-            </div>
-            <div
-                v-else-if="syncStatus.venta_is_stale"
-                class="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-sm text-amber-900"
-            >
-                La venta local tiene más de {{ syncStatus.alert_hours }} horas sin sincronizar. El gráfico usa el último snapshot.
-            </div>
-            <div
-                v-if="!syncStatus.has_budget"
-                class="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-sm text-amber-900"
-            >
-                Sin presupuesto sincronizado. Ejecuta <code class="font-semibold">php artisan reports:sync</code> cuando haya enlace a central.
-            </div>
-            <div
-                v-else-if="syncStatus.is_stale"
-                class="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-sm text-amber-900"
-            >
-                El presupuesto local tiene más de {{ syncStatus.alert_hours }} horas sin sincronizar. El reporte sigue operativo con el último snapshot.
+                <div class="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-amber-200/80 text-amber-800">
+                    <TriangleAlert class="h-3.5 w-3.5" />
+                </div>
+                <div class="min-w-0 flex-1">
+                    <div class="flex flex-wrap items-start justify-between gap-2">
+                        <p class="text-[11px] font-semibold uppercase tracking-wide text-amber-800">
+                            Sync desfasado
+                            <span
+                                v-if="previewStaleAlerts"
+                                class="ml-1 font-normal normal-case tracking-normal text-amber-600"
+                            >(preview)</span>
+                        </p>
+                        <div
+                            v-if="showManualPptoUpload"
+                            class="flex flex-wrap items-center gap-1.5"
+                        >
+                            <a
+                                :href="route('reports.sales-by-seller.overview.presupuesto-template')"
+                                class="inline-flex items-center gap-1 rounded-md border border-amber-300 bg-white/80 px-2 py-1 text-[11px] font-semibold text-amber-900 hover:bg-white transition-colors"
+                            >
+                                <Download class="h-3 w-3" />
+                                Plantilla CSV
+                            </a>
+                            <button
+                                type="button"
+                                class="inline-flex items-center gap-1 rounded-md border border-amber-700/30 bg-amber-800 px-2 py-1 text-[11px] font-semibold text-white hover:bg-amber-900 transition-colors cursor-pointer disabled:opacity-60"
+                                :disabled="importingPresupuesto"
+                                @click="openPresupuestoFilePicker"
+                            >
+                                <Upload class="h-3 w-3" />
+                                {{ importingPresupuesto ? 'Cargando…' : 'Cargar presupuesto' }}
+                            </button>
+                            <input
+                                ref="presupuestoFileInput"
+                                type="file"
+                                accept=".csv,text/csv"
+                                class="hidden"
+                                @change="onPresupuestoFileSelected"
+                            >
+                        </div>
+                    </div>
+                    <ul class="mt-0.5 space-y-0.5">
+                        <li
+                            v-for="(item, idx) in syncAlertItems"
+                            :key="`sync-alert-${idx}`"
+                            class="text-xs leading-snug font-lato text-amber-950/90"
+                        >
+                            <span class="mr-1 text-amber-600">•</span>{{ item }}
+                        </li>
+                    </ul>
+                    <p
+                        v-if="showManualPptoUpload"
+                        class="mt-1 text-[10px] font-lato text-amber-800/80"
+                    >
+                        Sin enlace a central: descarga la plantilla, complétala y cárgala aquí (solo presupuesto).
+                    </p>
+                </div>
             </div>
 
             <!-- Banda Base + 4 Tarjetas KPI -->
@@ -588,7 +721,7 @@ const differenceByDayOption = computed(() => {
                             </p>
                         </div>
 
-                        <!-- Presupuesto Ult. 7 días — pendiente: validar frecuencia real de PPTOXBASE_2019 vs sync diario 06:00 -->
+                        <!-- Presupuesto Ult. 7 días — PPTOXBASE_2019 se carga fin de mes; sync Unito días 1–3 06:00 -->
                         <div class="relative rounded-xl border border-orange-200 bg-orange-50 p-3 sm:p-3.5 shadow-2xs overflow-visible">
                             <div class="group/source absolute right-2 top-2 z-20">
                                 <button
@@ -682,7 +815,7 @@ const differenceByDayOption = computed(() => {
                             </p>
                         </div>
 
-                        <!-- Presupuesto Hoy — pendiente: misma consulta PPTOXBASE_2019 / sync -->
+                        <!-- Presupuesto Hoy — misma tabla PPTOXBASE_2019 / sync mensual días 1–3 -->
                         <div class="relative rounded-xl border border-orange-200 bg-orange-50 p-3 sm:p-3.5 shadow-2xs overflow-visible">
                             <div class="group/source absolute right-2 top-2 z-20">
                                 <button

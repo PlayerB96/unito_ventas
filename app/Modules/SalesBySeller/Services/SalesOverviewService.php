@@ -44,6 +44,7 @@ class SalesOverviewService
      *         venta_is_stale: bool,
      *         venta_last_error: string|null,
      *         alert_hours: int,
+     *         ppto_alert_hours: int,
      *         last_error: string|null
      *     }
      * }
@@ -131,6 +132,7 @@ class SalesOverviewService
      *     venta_is_stale: bool,
      *     venta_last_error: string|null,
      *     alert_hours: int,
+     *     ppto_alert_hours: int,
      *     last_error: string|null
      * }  $sync
      * @return array{
@@ -170,7 +172,7 @@ class SalesOverviewService
                     ['label' => 'Rango', 'value' => 'hoy−7 … hoy−1'],
                     ['label' => 'Origen', 'value' => $origenTienda],
                     ['label' => 'Origen SP', 'value' => TiendaSalesRepository::spVentaDiariaUsuario()],
-                    ['label' => 'Sync', 'value' => 'reports:sync · diario 06:00'],
+                    ['label' => 'Sync', 'value' => 'reports:sync --only=venta · diario 06:00'],
                     ['label' => 'Último sync', 'value' => $ultimoVenta],
                 ],
             ],
@@ -183,7 +185,8 @@ class SalesOverviewService
                     ['label' => 'Rango', 'value' => 'hoy−7 … hoy−1'],
                     ['label' => 'Origen', 'value' => $origenCentral],
                     ['label' => 'Origen tabla', 'value' => 'dbo.PPTOXBASE_2019'],
-                    ['label' => 'Sync', 'value' => 'reports:sync · diario 06:00'],
+                    ['label' => 'Carga origen', 'value' => 'Fin de mes (29/30/31) → mes siguiente'],
+                    ['label' => 'Sync', 'value' => 'reports:sync --only=presupuesto · días 1–3 06:00'],
                     ['label' => 'Último sync', 'value' => $ultimoPpto],
                 ],
             ],
@@ -205,7 +208,8 @@ class SalesOverviewService
                     ['label' => 'Rango', 'value' => 'Solo hoy'],
                     ['label' => 'Origen', 'value' => $origenCentral],
                     ['label' => 'Origen tabla', 'value' => 'dbo.PPTOXBASE_2019'],
-                    ['label' => 'Sync', 'value' => 'reports:sync · diario 06:00'],
+                    ['label' => 'Carga origen', 'value' => 'Fin de mes (29/30/31) → mes siguiente'],
+                    ['label' => 'Sync', 'value' => 'reports:sync --only=presupuesto · días 1–3 06:00'],
                     ['label' => 'Último sync', 'value' => $ultimoPpto],
                 ],
             ],
@@ -217,9 +221,8 @@ class SalesOverviewService
                     ['label' => 'Ppto', 'value' => 'sync_presupuesto_usuario'],
                     ['label' => 'Filtro', 'value' => 'catalogo_usuario.usuario_global'],
                     ['label' => 'Diff', 'value' => 'Cálculo: venta − ppto / día'],
-                    ['label' => 'Sync venta', 'value' => 'LAN '.$origenTienda],
-                    ['label' => 'Sync ppto', 'value' => 'Central '.$origenCentral],
-                    ['label' => 'Cadencia', 'value' => 'reports:sync · diario 06:00'],
+                    ['label' => 'Sync venta', 'value' => 'LAN '.$origenTienda.' · diario 06:00'],
+                    ['label' => 'Sync ppto', 'value' => 'Central '.$origenCentral.' · días 1–3 06:00'],
                     ['label' => 'Últ. venta', 'value' => $ultimoVenta],
                     ['label' => 'Últ. ppto', 'value' => $ultimoPpto],
                 ],
@@ -415,17 +418,19 @@ class SalesOverviewService
      *     venta_is_stale: bool,
      *     venta_last_error: string|null,
      *     alert_hours: int,
+     *     ppto_alert_hours: int,
      *     last_error: string|null
      * }
      */
     private function buildSyncStatus(bool $hasBudget, bool $hasVenta): array
     {
-        $alertHours = (int) config('store.reports_sync_alert_hours', 192);
+        $ventaAlertHours = (int) config('store.reports_sync_alert_hours', 192);
+        $pptoAlertHours = (int) config('store.reports_sync_ppto_alert_hours', 960);
         $pptoMeta = $this->localSnapshotRepository->syncMeta(ReportsSyncService::META_PRESUPUESTO_USUARIO);
         $ventaMeta = $this->localSnapshotRepository->syncMeta(ReportsSyncService::META_VENTA_DIARIA);
 
-        [$pptoLabel, $pptoStale] = $this->formatMetaTiming($pptoMeta['last_success_at'] ?? null, $alertHours);
-        [$ventaLabel, $ventaStale] = $this->formatMetaTiming($ventaMeta['last_success_at'] ?? null, $alertHours);
+        [$pptoLabel, $pptoStale] = $this->formatMetaTiming($pptoMeta['last_success_at'] ?? null, $pptoAlertHours);
+        [$ventaLabel, $ventaStale] = $this->formatMetaTiming($ventaMeta['last_success_at'] ?? null, $ventaAlertHours);
 
         return [
             'last_success_at' => $pptoMeta['last_success_at'] ?? null,
@@ -440,7 +445,8 @@ class SalesOverviewService
             'venta_last_success_label' => $ventaLabel,
             'venta_is_stale' => $ventaStale || ! $hasVenta,
             'venta_last_error' => $ventaMeta['last_error'] ?? null,
-            'alert_hours' => $alertHours,
+            'alert_hours' => $ventaAlertHours,
+            'ppto_alert_hours' => $pptoAlertHours,
             'last_error' => $pptoMeta['last_error'] ?? null,
         ];
     }
