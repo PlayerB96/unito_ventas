@@ -366,31 +366,31 @@ async function downloadReportImage(): Promise<void> {
     <Head title="Ppto por Vendedor - Hoy" />
 
     <AppLayout :updated-at="updatedAt">
-        <div class="space-y-3">
+        <div class="space-y-3 sm:space-y-4">
             <!-- Barra superior del reporte -->
-            <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-2">
-                <div class="flex items-center gap-2.5">
-                    <span class="inline-block w-1.5 h-6 rounded-full bg-accent" />
-                    <h1 class="text-lg font-bold text-primary-dark">
+            <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2">
+                <div class="flex flex-wrap items-center gap-2 min-w-0">
+                    <span class="inline-block w-1.5 h-5 sm:h-6 rounded-full bg-accent shrink-0" />
+                    <h1 class="text-base sm:text-lg font-bold text-primary-dark leading-snug">
                         Cumplimiento de Presupuesto por Vendedor ( S/. ) - Hoy
                     </h1>
                     <span class="rounded-full bg-amber-100 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-800">
                         Datos Mock
                     </span>
                 </div>
-                <p class="text-sm font-lato text-gray-600">
+                <p class="text-xs sm:text-sm font-lato text-gray-600 sm:text-right sm:shrink-0 pl-3.5 sm:pl-0">
                     <strong class="font-semibold text-gray-800">Actualizado al:</strong> {{ dailyBudget.updatedAtLabel }}
                 </p>
             </div>
 
             <!-- Banda Base + 5 Tarjetas KPI -->
-            <section class="rounded-2xl bg-white border border-gray-200 shadow-xs p-3.5 md:p-4">
-                <div class="grid grid-cols-1 lg:grid-cols-12 gap-3 items-center">
-                    <div class="lg:col-span-2">
-                        <p class="text-4xl font-bold tracking-tight text-primary-dark leading-none">
+            <section class="rounded-2xl bg-white border border-gray-200 shadow-xs p-3 sm:p-3.5 lg:p-4">
+                <div class="grid grid-cols-1 md:grid-cols-12 gap-3 items-stretch md:items-center">
+                    <div class="md:col-span-12 lg:col-span-2">
+                        <p class="text-3xl sm:text-4xl font-bold tracking-tight text-primary-dark leading-none">
                             {{ store.base_code }}
                         </p>
-                        <p class="text-sm font-lato text-gray-500 mt-1">
+                        <p class="text-sm font-lato text-gray-500 mt-1 truncate">
                             {{ store.store_name }}
                             <span v-if="activeCategoryRow" class="ml-1 font-semibold text-primary-dark">
                                 · {{ activeCategoryRow.category }}
@@ -398,38 +398,38 @@ async function downloadReportImage(): Promise<void> {
                         </p>
                     </div>
 
-                    <div class="lg:col-span-10 grid grid-cols-2 md:grid-cols-5 gap-2.5">
+                    <div class="md:col-span-12 lg:col-span-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-2.5">
                         <div class="rounded-xl border border-gray-200 bg-white p-3 shadow-2xs">
                             <p class="text-xs font-medium text-gray-500">Presupuesto</p>
-                            <p class="text-2xl font-bold text-primary-dark mt-1 tracking-tight">
+                            <p class="text-xl sm:text-2xl font-bold text-primary-dark mt-1 tracking-tight tabular-nums">
                                 {{ formatMoney(displayKpis.presupuesto) }}
                             </p>
                         </div>
 
                         <div class="rounded-xl border border-gray-200 bg-white p-3 shadow-2xs">
                             <p class="text-xs font-medium text-gray-500">Venta Total</p>
-                            <p class="text-2xl font-bold text-primary-dark mt-1 tracking-tight">
+                            <p class="text-xl sm:text-2xl font-bold text-primary-dark mt-1 tracking-tight tabular-nums">
                                 {{ formatMoney(displayKpis.venta_total) }}
                             </p>
                         </div>
 
                         <div class="rounded-xl border border-gray-200 bg-white p-3 shadow-2xs">
                             <p class="text-xs font-medium text-gray-500">Venta (sin bolsas)</p>
-                            <p class="text-2xl font-bold text-primary-dark mt-1 tracking-tight">
+                            <p class="text-xl sm:text-2xl font-bold text-primary-dark mt-1 tracking-tight tabular-nums">
                                 {{ formatMoney(displayKpis.venta_sin_bolsas) }}
                             </p>
                         </div>
 
                         <div class="rounded-xl border border-gray-200 bg-gray-100 p-3 shadow-2xs">
                             <p class="text-xs font-medium text-gray-600">% Cumplimiento</p>
-                            <p class="text-2xl font-bold text-gray-700 mt-1 tracking-tight">
+                            <p class="text-xl sm:text-2xl font-bold text-gray-700 mt-1 tracking-tight tabular-nums">
                                 {{ formatPct(displayKpis.cumplimiento_pct) }}
                             </p>
                         </div>
 
-                        <div class="rounded-xl border border-gray-200 bg-white p-3 shadow-2xs">
+                        <div class="rounded-xl border border-gray-200 bg-white p-3 shadow-2xs sm:col-span-2 lg:col-span-1 xl:col-span-1">
                             <p class="text-xs font-medium text-gray-500">Hora</p>
-                            <p class="text-2xl font-bold text-primary-dark mt-1 tracking-tight font-mono">
+                            <p class="text-xl sm:text-2xl font-bold text-primary-dark mt-1 tracking-tight font-mono tabular-nums">
                                 {{ liveClock }}
                             </p>
                         </div>
@@ -486,8 +486,8 @@ async function downloadReportImage(): Promise<void> {
                 <!-- Columna derecha: Panel con 4 sub-vistas -->
                 <section class="lg:col-span-8 rounded-2xl bg-white border border-gray-200 shadow-xs overflow-hidden">
                     <!-- Cabecera con título dinámico + 4 tabs -->
-                    <div class="px-4 py-3 border-b border-gray-200 flex flex-col md:flex-row md:items-center md:justify-between gap-2.5">
-                        <div>
+                    <div class="px-3 sm:px-4 py-3 border-b border-gray-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+                        <div class="min-w-0">
                             <h2 class="text-sm font-bold text-gray-800 leading-tight">
                                 {{ panelHeading.title }}
                             </h2>
@@ -496,12 +496,12 @@ async function downloadReportImage(): Promise<void> {
                             </p>
                         </div>
 
-                        <div class="flex flex-wrap items-center gap-1.5">
+                        <div class="flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5 -mx-1 px-1">
                             <button
                                 v-for="tab in tabs"
                                 :key="tab.key"
                                 type="button"
-                                class="rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer"
+                                class="shrink-0 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer"
                                 :class="activeTab === tab.key
                                     ? 'border-gray-600 bg-gray-600 text-white shadow-2xs'
                                     : 'border-gray-300 bg-white text-gray-600 hover:border-primary hover:bg-primary-light hover:text-primary-dark'"
@@ -588,8 +588,8 @@ async function downloadReportImage(): Promise<void> {
                     </div>
 
                     <!-- TAB 2: Por Usuario (ECharts con metas 85% / 100%) -->
-                    <div v-else-if="activeTab === 'usuario'" class="p-4">
-                        <div class="w-full h-80">
+                    <div v-else-if="activeTab === 'usuario'" class="p-3 sm:p-4">
+                        <div class="w-full h-64 sm:h-80">
                             <VChart
                                 :option="byUserChartOption"
                                 autoresize
@@ -603,8 +603,8 @@ async function downloadReportImage(): Promise<void> {
                     </div>
 
                     <!-- TAB 3: Participación (ECharts Donut) -->
-                    <div v-else-if="activeTab === 'participacion'" class="p-4">
-                        <div class="w-full h-96">
+                    <div v-else-if="activeTab === 'participacion'" class="p-3 sm:p-4">
+                        <div class="w-full h-72 sm:h-96">
                             <VChart
                                 :option="participationChartOption"
                                 autoresize

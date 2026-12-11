@@ -8,4 +8,5 @@ Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
 
-Schedule::command('reports:sync')->weeklyOn(1, '6:00');
+// Diario: venta LAN (días cerrados) + ppto central (mes actual y siguiente).
+Schedule::command('reports:sync')->dailyAt('06:00');

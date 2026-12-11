@@ -102,6 +102,63 @@ class LocalSnapshotRepository
         });
     }
 
+    /**
+     * @return Collection<int, object{fecha: string, usuario_infosap: string, monto: float}>
+     */
+    public function ventaDiariaBetween(
+        CarbonInterface $from,
+        CarbonInterface $to,
+    ): Collection {
+        return DB::table('snapshot_venta_diaria')
+            ->select(['fecha', 'usuario_infosap', 'monto'])
+            ->whereBetween('fecha', [$from->toDateString(), $to->toDateString()])
+            ->get()
+            ->map(function (object $row): object {
+                return (object) [
+                    'fecha' => (string) $row->fecha,
+                    'usuario_infosap' => (string) $row->usuario_infosap,
+                    'monto' => (float) $row->monto,
+                ];
+            });
+    }
+
+    /**
+     * @param  Collection<int, object{fecha: string, usuario_infosap: string, monto: float}>  $rows
+     */
+    public function replaceVentaDiaria(
+        CarbonInterface $from,
+        CarbonInterface $to,
+        Collection $rows,
+        CarbonInterface $syncedAt,
+    ): int {
+        return DB::transaction(function () use ($from, $to, $rows, $syncedAt): int {
+            DB::table('snapshot_venta_diaria')
+                ->whereBetween('fecha', [$from->toDateString(), $to->toDateString()])
+                ->delete();
+
+            if ($rows->isEmpty()) {
+                return 0;
+            }
+
+            $payload = $rows->map(function (object $row) use ($syncedAt): array {
+                return [
+                    'fecha' => $row->fecha,
+                    'usuario_infosap' => $row->usuario_infosap,
+                    'monto' => $row->monto,
+                    'synced_at' => $syncedAt,
+                    'created_at' => $syncedAt,
+                    'updated_at' => $syncedAt,
+                ];
+            })->all();
+
+            foreach (array_chunk($payload, 500) as $chunk) {
+                DB::table('snapshot_venta_diaria')->insert($chunk);
+            }
+
+            return count($payload);
+        });
+    }
+
     public function markSyncSuccess(string $clave, int $rowsSynced, CarbonInterface $at): void
     {
         DB::table('sync_meta')->updateOrInsert(

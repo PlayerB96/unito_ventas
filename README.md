@@ -39,7 +39,8 @@ Al levantar el contenedor, el entrypoint hace automáticamente:
 1. Crear SQLite si no existe (`touch` del archivo de `DB_DATABASE`)
 2. `php artisan migrate --force`
 3. `php artisan db:seed --force` (admin / coordinador, roles, catálogo)
-4. `php artisan reports:sync` (si falla la LAN central, el contenedor **sigue** arrancando)
+4. `php artisan reports:sync` (venta LAN + ppto central → SQLite; si falla alguno, el contenedor **sigue** y conserva snapshots previos)
+5. Servicio `unito_ventas_scheduler` con `schedule:work` (sync diario 06:00)
 
 ```bash
 # Desarrollo (código montado + Xdebug)
@@ -68,7 +69,7 @@ Desactivar pasos del bootstrap (opcionales):
 | Docker (dev) | `docker compose up -d --build` |
 | Servidor dev backend | `php artisan serve` |
 | Servidor dev Vite | `npm run dev` |
-| Sync presupuesto | `php artisan reports:sync` |
+| Sync venta + presupuesto → SQLite | `php artisan reports:sync` |
 | Build producción offline | `npm run build` |
 | Type-check Vue/TS | `npm run type-check` |
 | Análisis estático PHP | `composer analyse` |

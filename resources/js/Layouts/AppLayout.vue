@@ -59,23 +59,23 @@ function handleLogout(): void {
 </script>
 
 <template>
-    <div class="min-h-screen flex flex-col bg-gray-50 text-gray-900">
-        <header class="bg-white border-b border-gray-200 px-4 py-3 flex items-center justify-between gap-4">
-            <div class="flex items-center gap-3">
-                <div class="w-9 h-9 rounded-lg bg-primary-light flex items-center justify-center">
+    <div class="min-h-screen flex flex-col bg-gray-50 text-gray-900 overflow-x-hidden">
+        <header class="bg-white border-b border-gray-200 px-3 sm:px-4 py-3 flex items-center justify-between gap-2 sm:gap-4">
+            <div class="flex items-center gap-2 sm:gap-3 min-w-0">
+                <div class="w-9 h-9 shrink-0 rounded-lg bg-primary-light flex items-center justify-center">
                     <BarChart3 class="w-5 h-5 text-primary-dark" />
                 </div>
-                <div>
-                    <p class="text-sm font-semibold leading-tight text-gray-900">
+                <div class="min-w-0">
+                    <p class="text-sm font-semibold leading-tight text-gray-900 truncate">
                         Unito Ventas · {{ store.base_code }}
                     </p>
-                    <p class="text-xs font-lato text-gray-500">
+                    <p class="text-xs font-lato text-gray-500 truncate">
                         {{ store.store_name }}
                     </p>
                 </div>
             </div>
 
-            <div class="flex items-center gap-3">
+            <div class="flex items-center gap-2 sm:gap-3 shrink-0">
                 <div v-if="user" class="hidden md:flex items-center gap-2">
                     <div class="text-right">
                         <p class="text-xs font-semibold text-gray-900 leading-tight">
@@ -98,23 +98,27 @@ function handleLogout(): void {
                     @click="handleLogout"
                 >
                     <LogOut class="w-3.5 h-3.5" />
-                    <span class="hidden md:inline">Salir</span>
+                    <span class="hidden sm:inline">Salir</span>
                 </button>
             </div>
         </header>
 
-        <div class="flex-1 flex flex-col md:flex-row">
-            <aside class="w-full md:w-48 shrink-0 bg-white border-b md:border-b-0 md:border-r border-gray-200 p-3 flex flex-col justify-between">
-                <nav class="space-y-4">
-                    <div v-for="module in navigation" :key="module.key">
-                        <p class="text-[11px] font-semibold uppercase tracking-wider text-gray-400 mb-1.5 px-2">
+        <div class="flex-1 flex flex-col lg:flex-row min-h-0">
+            <aside class="w-full lg:w-48 shrink-0 bg-white border-b lg:border-b-0 lg:border-r border-gray-200 p-2 sm:p-3">
+                <nav class="flex lg:flex-col gap-2 lg:gap-4 overflow-x-auto lg:overflow-visible pb-1 lg:pb-0 -mx-1 px-1">
+                    <div
+                        v-for="module in navigation"
+                        :key="module.key"
+                        class="flex lg:block items-center gap-2 lg:gap-0 shrink-0"
+                    >
+                        <p class="hidden lg:block text-[11px] font-semibold uppercase tracking-wider text-gray-400 mb-1.5 px-2">
                             {{ module.label }}
                         </p>
-                        <ul class="space-y-1">
+                        <ul class="flex lg:block gap-1 lg:space-y-1">
                             <li v-for="item in module.items" :key="item.route">
                                 <Link
                                     :href="route(item.route)"
-                                    class="block rounded-lg px-2.5 py-2 text-[13px] font-medium transition-colors"
+                                    class="block whitespace-nowrap rounded-lg px-2.5 py-2 text-[13px] font-medium transition-colors"
                                     :class="route().current(item.route)
                                         ? 'bg-primary-light text-primary-dark font-semibold'
                                         : 'text-gray-700 hover:bg-gray-100 hover:text-gray-900'"
@@ -125,25 +129,29 @@ function handleLogout(): void {
                         </ul>
                     </div>
 
-                    <div v-if="user?.is_admin" class="pt-3 border-t border-gray-200">
-                        <p class="text-[11px] font-semibold uppercase tracking-wider text-gray-400 mb-1.5 px-2">
+                    <div
+                        v-if="user?.is_admin"
+                        class="flex lg:block items-center shrink-0 lg:pt-3 lg:border-t border-gray-200"
+                    >
+                        <p class="hidden lg:block text-[11px] font-semibold uppercase tracking-wider text-gray-400 mb-1.5 px-2">
                             Administración
                         </p>
                         <Link
                             :href="route('admin.settings.index')"
-                            class="flex items-center gap-2 rounded-lg px-2.5 py-2 text-[13px] font-medium transition-colors"
+                            class="flex items-center gap-2 whitespace-nowrap rounded-lg px-2.5 py-2 text-[13px] font-medium transition-colors"
                             :class="route().current('admin.settings.*')
                                 ? 'bg-primary-light text-primary-dark font-semibold'
                                 : 'text-gray-700 hover:bg-gray-100 hover:text-gray-900'"
                         >
                             <Settings class="w-4 h-4 shrink-0" />
-                            Configuraciones
+                            <span class="hidden sm:inline">Configuraciones</span>
+                            <span class="sm:hidden">Config</span>
                         </Link>
                     </div>
                 </nav>
             </aside>
 
-            <main class="flex-1 p-3 md:p-4">
+            <main class="flex-1 min-w-0 p-3 sm:p-4 lg:p-5">
                 <div
                     v-if="flash.success"
                     class="mb-4 rounded-lg border border-green-200 bg-green-50 px-4 py-2.5 text-xs font-medium text-green-800"

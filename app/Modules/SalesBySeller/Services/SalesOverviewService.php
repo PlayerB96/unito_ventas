@@ -8,16 +8,11 @@ use App\Modules\SalesBySeller\Repositories\TiendaSalesRepository;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Config;
-use Throwable;
 
 class SalesOverviewService
 {
-    /** @var list<string> */
-    private const SEGMENTS = ['CABALLERO', 'DAMA', 'NIÑOS'];
-
     public function __construct(
         private readonly StoreConfigService $storeConfig,
-        private readonly TiendaSalesRepository $tiendaSalesRepository,
         private readonly LocalSnapshotRepository $localSnapshotRepository,
     ) {}
 
@@ -35,13 +30,19 @@ class SalesOverviewService
      *         venta_7d: array{rows: list<array{label: string, value: string}>},
      *         presupuesto_7d: array{rows: list<array{label: string, value: string}>},
      *         diferencia: array{rows: list<array{label: string, value: string}>},
-     *         presupuesto_hoy: array{rows: list<array{label: string, value: string}>}
+     *         presupuesto_hoy: array{rows: list<array{label: string, value: string}>},
+     *         charts: array{rows: list<array{label: string, value: string}>}
      *     },
      *     sync: array{
      *         last_success_at: string|null,
      *         last_success_label: string|null,
+     *         data_updated_label: string|null,
      *         is_stale: bool,
      *         has_budget: bool,
+     *         has_venta: bool,
+     *         venta_last_success_label: string|null,
+     *         venta_is_stale: bool,
+     *         venta_last_error: string|null,
      *         alert_hours: int,
      *         last_error: string|null
      *     }
@@ -55,6 +56,7 @@ class SalesOverviewService
         $localCode = $this->storeConfig->resolveLocalCode();
 
         $catalog = $this->localSnapshotRepository->allCatalogoUsuario();
+        $segments = $this->segmentsFromCatalog($catalog);
         $infosapToGlobal = $this->mapInfosapToGlobal($catalog);
         $pptoByGlobal = $this->mapPptoToGlobal($catalog);
 
@@ -81,7 +83,7 @@ class SalesOverviewService
             ),
         ];
 
-        foreach (self::SEGMENTS as $segment) {
+        foreach ($segments as $segment) {
             $infosapFilter = $infosapToGlobal
                 ->filter(fn (string $global): bool => $global === $segment)
                 ->keys()
@@ -103,12 +105,12 @@ class SalesOverviewService
             );
         }
 
-        $syncStatus = $this->buildSyncStatus($presupuestos->isNotEmpty());
+        $syncStatus = $this->buildSyncStatus($presupuestos->isNotEmpty(), $ventas->isNotEmpty());
 
         return [
             'updatedAtLabel' => $now->translatedFormat('l, d \\d\\e F \\d\\e Y · h:i A'),
             'monthLabel' => $now->translatedFormat('F'),
-            'segments' => self::SEGMENTS,
+            'segments' => $segments,
             'datasets' => $datasets,
             'errors' => [
                 'venta' => $ventaError,
@@ -124,6 +126,10 @@ class SalesOverviewService
      *     last_success_label: string|null,
      *     is_stale: bool,
      *     has_budget: bool,
+     *     has_venta: bool,
+     *     venta_last_success_label: string|null,
+     *     venta_is_stale: bool,
+     *     venta_last_error: string|null,
      *     alert_hours: int,
      *     last_error: string|null
      * }  $sync
@@ -131,7 +137,8 @@ class SalesOverviewService
      *     venta_7d: array{rows: list<array{label: string, value: string}>},
      *     presupuesto_7d: array{rows: list<array{label: string, value: string}>},
      *     diferencia: array{rows: list<array{label: string, value: string}>},
-     *     presupuesto_hoy: array{rows: list<array{label: string, value: string}>}
+     *     presupuesto_hoy: array{rows: list<array{label: string, value: string}>},
+     *     charts: array{rows: list<array{label: string, value: string}>}
      * }
      */
     private function buildKpiSources(array $sync): array
@@ -140,21 +147,31 @@ class SalesOverviewService
         $sqlitePath = (string) Config::get('database.connections.sqlite.database', database_path('database.sqlite'));
         $central = Config::get('database.connections.sqlsrv_central', []);
         $sqliteDb = basename($sqlitePath);
-        $origenHost = sprintf(
+        $origenCentral = sprintf(
             '%s / %s',
             (string) ($central['host'] ?? '-'),
             (string) ($central['database'] ?? '-'),
         );
-        $ultimoSync = $sync['last_success_label'] ?? 'Sin sync';
+        $origenTienda = sprintf(
+            '%s / %s',
+            (string) ($tienda['host'] ?? '-'),
+            (string) ($tienda['database'] ?? '-'),
+        );
+        $ultimoPpto = $sync['last_success_label'] ?? 'Sin sync';
+        $ultimoVenta = $sync['venta_last_success_label'] ?? 'Sin sync';
 
         return [
             'venta_7d' => [
                 'rows' => [
-                    ['label' => 'Motor', 'value' => 'SQL Server'],
-                    ['label' => 'Host', 'value' => (string) ($tienda['host'] ?? '-')],
-                    ['label' => 'BD', 'value' => (string) ($tienda['database'] ?? '-')],
-                    ['label' => 'SP', 'value' => TiendaSalesRepository::SP_VENTA_DIARIA_USUARIO],
-                    ['label' => 'Frecuencia', 'value' => 'En vivo'],
+                    ['label' => 'Motor', 'value' => 'SQLite'],
+                    ['label' => 'Host', 'value' => 'local'],
+                    ['label' => 'BD', 'value' => $sqliteDb],
+                    ['label' => 'Tabla', 'value' => 'snapshot_venta_diaria'],
+                    ['label' => 'Rango', 'value' => 'hoy−7 … hoy−1'],
+                    ['label' => 'Origen', 'value' => $origenTienda],
+                    ['label' => 'Origen SP', 'value' => TiendaSalesRepository::spVentaDiariaUsuario()],
+                    ['label' => 'Sync', 'value' => 'reports:sync · diario 06:00'],
+                    ['label' => 'Último sync', 'value' => $ultimoVenta],
                 ],
             ],
             'presupuesto_7d' => [
@@ -164,17 +181,17 @@ class SalesOverviewService
                     ['label' => 'BD', 'value' => $sqliteDb],
                     ['label' => 'Tabla', 'value' => 'sync_presupuesto_usuario'],
                     ['label' => 'Rango', 'value' => 'hoy−7 … hoy−1'],
-                    ['label' => 'Origen', 'value' => $origenHost],
+                    ['label' => 'Origen', 'value' => $origenCentral],
                     ['label' => 'Origen tabla', 'value' => 'dbo.PPTOXBASE_2019'],
-                    ['label' => 'Sync', 'value' => 'reports:sync · lun 06:00'],
-                    ['label' => 'Último sync', 'value' => $ultimoSync],
+                    ['label' => 'Sync', 'value' => 'reports:sync · diario 06:00'],
+                    ['label' => 'Último sync', 'value' => $ultimoPpto],
                 ],
             ],
             'diferencia' => [
                 'rows' => [
                     ['label' => 'Tipo', 'value' => 'Cálculo app'],
                     ['label' => 'Fórmula', 'value' => 'Venta 7d − Ppto 7d'],
-                    ['label' => 'Venta', 'value' => TiendaSalesRepository::SP_VENTA_DIARIA_USUARIO],
+                    ['label' => 'Venta', 'value' => 'snapshot_venta_diaria'],
                     ['label' => 'Ppto', 'value' => 'sync_presupuesto_usuario'],
                     ['label' => 'Tabla/SP', 'value' => 'Ninguno'],
                 ],
@@ -186,10 +203,25 @@ class SalesOverviewService
                     ['label' => 'BD', 'value' => $sqliteDb],
                     ['label' => 'Tabla', 'value' => 'sync_presupuesto_usuario'],
                     ['label' => 'Rango', 'value' => 'Solo hoy'],
-                    ['label' => 'Origen', 'value' => $origenHost],
+                    ['label' => 'Origen', 'value' => $origenCentral],
                     ['label' => 'Origen tabla', 'value' => 'dbo.PPTOXBASE_2019'],
-                    ['label' => 'Sync', 'value' => 'reports:sync · lun 06:00'],
-                    ['label' => 'Último sync', 'value' => $ultimoSync],
+                    ['label' => 'Sync', 'value' => 'reports:sync · diario 06:00'],
+                    ['label' => 'Último sync', 'value' => $ultimoPpto],
+                ],
+            ],
+            'charts' => [
+                'rows' => [
+                    ['label' => 'Motor', 'value' => 'SQLite'],
+                    ['label' => 'BD', 'value' => $sqliteDb],
+                    ['label' => 'Venta', 'value' => 'snapshot_venta_diaria'],
+                    ['label' => 'Ppto', 'value' => 'sync_presupuesto_usuario'],
+                    ['label' => 'Filtro', 'value' => 'catalogo_usuario.usuario_global'],
+                    ['label' => 'Diff', 'value' => 'Cálculo: venta − ppto / día'],
+                    ['label' => 'Sync venta', 'value' => 'LAN '.$origenTienda],
+                    ['label' => 'Sync ppto', 'value' => 'Central '.$origenCentral],
+                    ['label' => 'Cadencia', 'value' => 'reports:sync · diario 06:00'],
+                    ['label' => 'Últ. venta', 'value' => $ultimoVenta],
+                    ['label' => 'Últ. ppto', 'value' => $ultimoPpto],
                 ],
             ],
         ];
@@ -292,6 +324,24 @@ class SalesOverviewService
     }
 
     /**
+     * Botones del filtro = Usuario Global distintos del catálogo (Excel → catalogo_usuario).
+     *
+     * @param  Collection<int, object{usuario_infosap: string, usuario_ppto: string, usuario_global: string}>  $catalog
+     * @return list<string>
+     */
+    private function segmentsFromCatalog(Collection $catalog): array
+    {
+        return $catalog
+            ->pluck('usuario_global')
+            ->map(fn (mixed $global): string => trim((string) $global))
+            ->filter(fn (string $global): bool => $global !== '')
+            ->unique()
+            ->sort()
+            ->values()
+            ->all();
+    }
+
+    /**
      * @param  Collection<int, object{usuario_infosap: string, usuario_ppto: string, usuario_global: string}>  $catalog
      * @return Collection<string, string>
      */
@@ -325,29 +375,19 @@ class SalesOverviewService
      */
     private function loadVentas(Carbon $from, Carbon $to): array
     {
-        try {
-            return [
-                'rows' => $this->tiendaSalesRepository->ventaDiariaPorUsuario($from, $to),
-                'error' => null,
-            ];
-        } catch (Throwable $e) {
+        $rows = $this->localSnapshotRepository->ventaDiariaBetween($from, $to);
+
+        if ($rows->isEmpty()) {
             return [
                 'rows' => collect(),
-                'error' => $this->formatSourceError('Venta (tienda)', $e),
+                'error' => 'Venta (local): sin venta sincronizada. Ejecuta php artisan reports:sync.',
             ];
         }
-    }
 
-    private function formatSourceError(string $label, Throwable $e): string
-    {
-        $message = trim($e->getMessage());
-        $message = preg_replace('/\s+/', ' ', $message) ?? $message;
-
-        if (mb_strlen($message) > 280) {
-            $message = mb_substr($message, 0, 277).'...';
-        }
-
-        return "{$label}: {$message}";
+        return [
+            'rows' => $rows,
+            'error' => null,
+        ];
     }
 
     private function shortDow(Carbon $date): string
@@ -367,33 +407,77 @@ class SalesOverviewService
      * @return array{
      *     last_success_at: string|null,
      *     last_success_label: string|null,
+     *     data_updated_label: string|null,
      *     is_stale: bool,
      *     has_budget: bool,
+     *     has_venta: bool,
+     *     venta_last_success_label: string|null,
+     *     venta_is_stale: bool,
+     *     venta_last_error: string|null,
      *     alert_hours: int,
      *     last_error: string|null
      * }
      */
-    private function buildSyncStatus(bool $hasBudget): array
+    private function buildSyncStatus(bool $hasBudget, bool $hasVenta): array
     {
-        $meta = $this->localSnapshotRepository->syncMeta(ReportsSyncService::META_PRESUPUESTO_USUARIO);
         $alertHours = (int) config('store.reports_sync_alert_hours', 192);
-        $lastSuccess = $meta['last_success_at'] ?? null;
-        $isStale = true;
-        $label = null;
+        $pptoMeta = $this->localSnapshotRepository->syncMeta(ReportsSyncService::META_PRESUPUESTO_USUARIO);
+        $ventaMeta = $this->localSnapshotRepository->syncMeta(ReportsSyncService::META_VENTA_DIARIA);
 
-        if ($lastSuccess !== null) {
-            $at = Carbon::parse($lastSuccess, 'America/Lima')->locale('es');
-            $label = $at->translatedFormat('d/m/Y H:i');
-            $isStale = $at->diffInHours(now('America/Lima')) >= $alertHours;
-        }
+        [$pptoLabel, $pptoStale] = $this->formatMetaTiming($pptoMeta['last_success_at'] ?? null, $alertHours);
+        [$ventaLabel, $ventaStale] = $this->formatMetaTiming($ventaMeta['last_success_at'] ?? null, $alertHours);
 
         return [
-            'last_success_at' => $lastSuccess,
-            'last_success_label' => $label,
-            'is_stale' => $isStale || ! $hasBudget,
+            'last_success_at' => $pptoMeta['last_success_at'] ?? null,
+            'last_success_label' => $pptoLabel,
+            'data_updated_label' => $this->resolveDataUpdatedLabel(
+                $ventaMeta['last_success_at'] ?? null,
+                $pptoMeta['last_success_at'] ?? null,
+            ),
+            'is_stale' => $pptoStale || ! $hasBudget,
             'has_budget' => $hasBudget,
+            'has_venta' => $hasVenta,
+            'venta_last_success_label' => $ventaLabel,
+            'venta_is_stale' => $ventaStale || ! $hasVenta,
+            'venta_last_error' => $ventaMeta['last_error'] ?? null,
             'alert_hours' => $alertHours,
-            'last_error' => $meta['last_error'] ?? null,
+            'last_error' => $pptoMeta['last_error'] ?? null,
+        ];
+    }
+
+    /**
+     * Una sola marca de tiempo: el sync más antiguo entre venta y ppto (dato local “completo”).
+     */
+    private function resolveDataUpdatedLabel(?string $ventaSuccessAt, ?string $pptoSuccessAt): ?string
+    {
+        $candidates = array_values(array_filter([$ventaSuccessAt, $pptoSuccessAt]));
+
+        if ($candidates === []) {
+            return null;
+        }
+
+        $oldest = collect($candidates)
+            ->map(fn (string $at): Carbon => Carbon::parse($at, 'America/Lima'))
+            ->sortBy(fn (Carbon $at): int => $at->getTimestamp())
+            ->first();
+
+        return $oldest->locale('es')->translatedFormat('l, d \\d\\e F \\d\\e Y · h:i A');
+    }
+
+    /**
+     * @return array{0: string|null, 1: bool}
+     */
+    private function formatMetaTiming(?string $lastSuccess, int $alertHours): array
+    {
+        if ($lastSuccess === null) {
+            return [null, true];
+        }
+
+        $at = Carbon::parse($lastSuccess, 'America/Lima')->locale('es');
+
+        return [
+            $at->translatedFormat('d/m/Y H:i'),
+            $at->diffInHours(now('America/Lima')) >= $alertHours,
         ];
     }
 }

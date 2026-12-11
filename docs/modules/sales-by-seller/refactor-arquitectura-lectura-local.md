@@ -76,7 +76,7 @@ SINCRONIZACIÓN (comando programado, tolera fallos, registra el último éxito)
 | Calendario comparativo | `Fechas_estimacion` (central) | Año en curso | `sync_fechas_estimacion` |
 | Vendedores | `users` (MySQL `lanumerouno`) | `estado IN (1,4)` | `sync_vendedores` |
 | Sedes / ubicaciones | `ubicaciones_base` + `ubicacion` | Completo (19 filas) | `ubicacion` (ya existe) |
-| Venta diaria 7 días | Movimientos de la tienda | Últimos 7 días cerrados | `snapshot_venta_diaria` |
+| Venta diaria 7 días | Movimientos de la tienda vía SP `usp_unito_ventas_venta_diaria_usuario` | Últimos 7 días cerrados (hoy−7…hoy−1); sync diario 06:00; **Pág. 01 F5 solo lee SQLite** | `snapshot_venta_diaria` |
 | Curva por minuto de fechas comparativas | Movimientos de la tienda | 2 fechas del día, 1 vez al día | `snapshot_curva_estimacion` |
 | Homologación de usuarios | Hoja manual | 13 filas | `catalogo_usuario` (UN-7) |
 

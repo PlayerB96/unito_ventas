@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { Head, usePage } from '@inertiajs/vue3';
 import { Info, RefreshCw } from 'lucide-vue-next';
 import { use } from 'echarts/core';
@@ -33,8 +33,13 @@ interface OverviewDataset {
 interface OverviewSyncStatus {
     last_success_at: string | null;
     last_success_label: string | null;
+    data_updated_label: string | null;
     is_stale: boolean;
     has_budget: boolean;
+    has_venta: boolean;
+    venta_last_success_label: string | null;
+    venta_is_stale: boolean;
+    venta_last_error: string | null;
     alert_hours: number;
     last_error: string | null;
 }
@@ -57,6 +62,7 @@ interface OverviewSources {
     presupuesto_7d: KpiSourceInfo;
     diferencia: KpiSourceInfo;
     presupuesto_hoy: KpiSourceInfo;
+    charts: KpiSourceInfo;
 }
 
 interface OverviewPayload {
@@ -86,6 +92,22 @@ const page = usePage<PageProps>();
 const store = computed(() => page.props.store);
 const selectedSegment = ref<string>('ALL');
 const selectedDayIndex = ref<number | null>(null);
+const viewportWidth = ref<number>(typeof window !== 'undefined' ? window.innerWidth : 1280);
+const isMobile = computed(() => viewportWidth.value < 640);
+const isTablet = computed(() => viewportWidth.value >= 640 && viewportWidth.value < 1024);
+
+function syncViewportWidth(): void {
+    viewportWidth.value = window.innerWidth;
+}
+
+onMounted(() => {
+    syncViewportWidth();
+    window.addEventListener('resize', syncViewportWidth, { passive: true });
+});
+
+onUnmounted(() => {
+    window.removeEventListener('resize', syncViewportWidth);
+});
 
 const activeDataset = computed<OverviewDataset>(() => {
     return props.overview.datasets[selectedSegment.value] ?? props.overview.datasets.ALL;
@@ -95,8 +117,13 @@ const syncStatus = computed<OverviewSyncStatus>(() => {
     return props.overview.sync ?? {
         last_success_at: null,
         last_success_label: null,
+        data_updated_label: null,
         is_stale: true,
         has_budget: false,
+        has_venta: false,
+        venta_last_success_label: null,
+        venta_is_stale: true,
+        venta_last_error: null,
         alert_hours: 192,
         last_error: null,
     };
@@ -112,6 +139,7 @@ const kpiSources = computed<OverviewSources>(() => {
         presupuesto_7d: { rows: [] },
         diferencia: { rows: [] },
         presupuesto_hoy: { rows: [] },
+        charts: { rows: [] },
     };
 });
 
@@ -219,12 +247,11 @@ const salesVsBudgetOption = computed(() => {
             },
             data: ['Presupuesto', 'Venta'],
         },
-        grid: {
-            top: 34,
-            left: 52,
-            right: 16,
-            bottom: 34,
-        },
+        grid: isMobile.value
+            ? { top: 36, left: 36, right: 6, bottom: 30 }
+            : isTablet.value
+                ? { top: 34, left: 44, right: 10, bottom: 32 }
+                : { top: 34, left: 52, right: 16, bottom: 34 },
         xAxis: {
             type: 'category',
             data: labels,
@@ -233,8 +260,8 @@ const salesVsBudgetOption = computed(() => {
             axisLabel: {
                 color: '#6b7280',
                 fontFamily: 'Lato, sans-serif',
-                fontSize: 11,
-                lineHeight: 16,
+                fontSize: isMobile.value ? 9 : isTablet.value ? 10 : 11,
+                lineHeight: isMobile.value ? 13 : 16,
             },
             splitLine: {
                 show: true,
@@ -247,7 +274,7 @@ const salesVsBudgetOption = computed(() => {
             axisLabel: {
                 color: '#6b7280',
                 fontFamily: 'Lato, sans-serif',
-                fontSize: 11,
+                fontSize: isMobile.value ? 9 : isTablet.value ? 10 : 11,
                 formatter: (val: number) => formatNumber(val),
             },
             splitLine: {
@@ -258,14 +285,14 @@ const salesVsBudgetOption = computed(() => {
             {
                 name: 'Presupuesto',
                 type: 'bar',
-                barMaxWidth: 34,
+                barMaxWidth: isMobile.value ? 16 : isTablet.value ? 24 : 34,
                 barGap: '15%',
                 label: {
-                    show: true,
+                    show: !isMobile.value,
                     position: 'top',
                     color: '#9ca3af',
                     fontFamily: 'Lato, sans-serif',
-                    fontSize: 11,
+                    fontSize: isTablet.value ? 9 : 11,
                     formatter: ({ value }: { value: number }) => formatNumber(value),
                 },
                 data: days.map((d, idx) => {
@@ -286,14 +313,14 @@ const salesVsBudgetOption = computed(() => {
             {
                 name: 'Venta',
                 type: 'bar',
-                barMaxWidth: 34,
+                barMaxWidth: isMobile.value ? 16 : isTablet.value ? 24 : 34,
                 label: {
-                    show: true,
+                    show: !isMobile.value,
                     position: 'top',
                     color: '#0199d4',
                     fontFamily: 'Poppins, sans-serif',
                     fontWeight: 600,
-                    fontSize: 11,
+                    fontSize: isTablet.value ? 9 : 11,
                     formatter: ({ value }: { value: number }) => formatNumber(value),
                 },
                 data: days.map((d, idx) => {
@@ -358,12 +385,11 @@ const differenceByDayOption = computed(() => {
                 </table>`;
             },
         },
-        grid: {
-            top: 12,
-            left: 52,
-            right: 16,
-            bottom: 44,
-        },
+        grid: isMobile.value
+            ? { top: 28, left: 8, right: 8, bottom: 28 }
+            : isTablet.value
+                ? { top: 16, left: 28, right: 12, bottom: 40 }
+                : { top: 12, left: 52, right: 16, bottom: 44 },
         xAxis: {
             type: 'category',
             data: labels,
@@ -384,7 +410,7 @@ const differenceByDayOption = computed(() => {
             {
                 name: 'Diferencia',
                 type: 'bar',
-                barMaxWidth: 26,
+                barMaxWidth: isMobile.value ? 18 : isTablet.value ? 22 : 26,
                 data: days.map((d, idx) => {
                     const diff = d.diferencia ?? 0;
                     const pct = d.diferencia_pct ?? 0;
@@ -392,6 +418,7 @@ const differenceByDayOption = computed(() => {
                     const arrow = isPositive ? '▲' : '▼';
                     const sign = isPositive ? '+' : '';
                     const dimmed = selectedDayIndex.value !== null && selectedDayIndex.value !== idx;
+                    const compact = isMobile.value;
                     return {
                         value: diff,
                         itemStyle: {
@@ -402,28 +429,31 @@ const differenceByDayOption = computed(() => {
                         label: {
                             show: !dimmed && d.diferencia !== null,
                             position: isPositive ? 'top' : 'bottom',
-                            distance: 6,
+                            distance: compact ? 2 : 4,
                             backgroundColor: '#f9fafb',
                             borderColor: '#e5e7eb',
                             borderWidth: 1,
                             borderRadius: 6,
-                            padding: [4, 8],
-                            formatter: `{val|${sign}${formatNumber(diff)} ${arrow}}\n{pct|${sign}${pct} %}`,
+                            padding: compact ? [2, 3] : [3, 5],
+                            formatter: compact
+                                ? `{pct|${sign}${pct}%}`
+                                : `{val|${sign}${formatNumber(diff)} ${arrow}}\n{pct|${sign}${pct} %}`,
                             rich: {
                                 val: {
                                     color: isPositive ? '#15803d' : '#dc2626',
                                     fontFamily: 'Poppins, sans-serif',
                                     fontWeight: 700,
-                                    fontSize: 11,
+                                    fontSize: 10,
                                     align: 'center',
-                                    lineHeight: 15,
+                                    lineHeight: 13,
                                 },
                                 pct: {
                                     color: isPositive ? '#16a34a' : '#b91c1c',
                                     fontFamily: 'Lato, sans-serif',
-                                    fontSize: 10,
+                                    fontSize: 9,
                                     align: 'center',
-                                    lineHeight: 14,
+                                    lineHeight: 12,
+                                    fontWeight: compact ? 700 : 400,
                                 },
                             },
                         },
@@ -439,49 +469,58 @@ const differenceByDayOption = computed(() => {
     <Head title="Inicio - Últimos 7 días" />
 
     <AppLayout :updated-at="updatedAt">
-        <div class="space-y-3">
+        <div class="space-y-3 sm:space-y-4">
             <!-- Barra superior del reporte -->
-            <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-2">
-                <div class="flex flex-wrap items-center gap-2.5">
-                    <span class="inline-block w-1.5 h-6 rounded-full bg-accent" />
-                    <h1 class="text-lg font-bold text-primary-dark">
+            <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2">
+                <div class="flex flex-wrap items-center gap-2 min-w-0">
+                    <span class="inline-block w-1.5 h-5 sm:h-6 rounded-full bg-accent shrink-0" />
+                    <h1 class="text-base sm:text-lg font-bold text-primary-dark leading-snug">
                         Venta (S/.) - Últimos 7 días
                     </h1>
                     <span
-                        v-if="syncStatus.has_budget && !syncStatus.is_stale"
+                        v-if="syncStatus.has_budget && syncStatus.has_venta && !syncStatus.is_stale && !syncStatus.venta_is_stale"
                         class="rounded-full bg-green-100 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-green-800"
                     >
-                        Datos reales
+                        Datos locales
                     </span>
                     <span
-                        v-else-if="syncStatus.has_budget && syncStatus.is_stale"
+                        v-else-if="syncStatus.has_budget || syncStatus.has_venta"
                         class="rounded-full bg-amber-100 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-800"
                     >
-                        Presupuesto desfasado
+                        Sync incompleto / desfasado
                     </span>
                     <span
                         v-else
                         class="rounded-full bg-amber-100 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-800"
                     >
-                        Sin presupuesto sincronizado
+                        Sin snapshots
                     </span>
                 </div>
-                <div class="text-sm font-lato text-gray-600 space-y-0.5 md:text-right">
+                <div class="text-xs sm:text-sm font-lato text-gray-600 sm:text-right sm:shrink-0 pl-3.5 sm:pl-0">
                     <p>
-                        <strong class="font-semibold text-gray-800">Actualizado al:</strong> {{ overview.updatedAtLabel }}
-                    </p>
-                    <p v-if="syncStatus.last_success_label">
-                        <strong class="font-semibold text-gray-800">Presupuesto sync:</strong>
-                        {{ syncStatus.last_success_label }}
+                        <strong class="font-semibold text-gray-800">Actualizado al:</strong>
+                        {{ syncStatus.data_updated_label ?? 'Sin sync local' }}
                     </p>
                 </div>
             </div>
 
             <div
+                v-if="!syncStatus.has_venta"
+                class="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-sm text-amber-900"
+            >
+                Sin venta sincronizada en SQLite. Ejecuta <code class="font-semibold">php artisan reports:sync</code> (requiere LAN tienda).
+            </div>
+            <div
+                v-else-if="syncStatus.venta_is_stale"
+                class="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-sm text-amber-900"
+            >
+                La venta local tiene más de {{ syncStatus.alert_hours }} horas sin sincronizar. El gráfico usa el último snapshot.
+            </div>
+            <div
                 v-if="!syncStatus.has_budget"
                 class="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-sm text-amber-900"
             >
-                Se muestra la venta de tienda. Ejecuta <code class="font-semibold">php artisan reports:sync</code> para cargar el presupuesto desde central.
+                Sin presupuesto sincronizado. Ejecuta <code class="font-semibold">php artisan reports:sync</code> cuando haya enlace a central.
             </div>
             <div
                 v-else-if="syncStatus.is_stale"
@@ -491,13 +530,13 @@ const differenceByDayOption = computed(() => {
             </div>
 
             <!-- Banda Base + 4 Tarjetas KPI -->
-            <section class="rounded-2xl bg-white border border-gray-200 shadow-xs p-3.5 md:p-4">
-                <div class="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-center">
-                    <div class="lg:col-span-3">
-                        <p class="text-4xl font-bold tracking-tight text-primary-dark leading-none">
+            <section class="rounded-2xl bg-white border border-gray-200 shadow-xs p-3 sm:p-3.5 lg:p-4">
+                <div class="grid grid-cols-1 md:grid-cols-12 gap-3 sm:gap-3.5 items-stretch md:items-center">
+                    <div class="md:col-span-12 lg:col-span-3">
+                        <p class="text-3xl sm:text-4xl font-bold tracking-tight text-primary-dark leading-none">
                             {{ store.base_code }}
                         </p>
-                        <p class="text-sm font-lato text-gray-500 mt-1">
+                        <p class="text-sm font-lato text-gray-500 mt-1 truncate">
                             {{ store.store_name }}
                             <span v-if="selectedSegment !== 'ALL'" class="ml-1 font-semibold text-primary-dark">
                                 · {{ selectedSegment }}
@@ -505,13 +544,13 @@ const differenceByDayOption = computed(() => {
                         </p>
                     </div>
 
-                    <div class="lg:col-span-9 grid grid-cols-2 lg:grid-cols-4 gap-3">
+                    <div class="md:col-span-12 lg:col-span-9 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
                         <!-- Venta Ult. 7 días -->
                         <div
-                            class="relative rounded-xl border bg-white p-3.5 shadow-2xs"
+                            class="relative rounded-xl border bg-white p-3 sm:p-3.5 shadow-2xs overflow-visible"
                             :class="sourceErrors.venta ? 'border-red-200' : 'border-gray-200'"
                         >
-                            <div class="group/source absolute right-2 top-2 z-10">
+                            <div class="group/source absolute right-2 top-2 z-20">
                                 <button
                                     type="button"
                                     class="inline-flex h-5 w-5 items-center justify-center rounded-full text-gray-400 hover:text-primary-dark hover:bg-primary-light/60 transition-colors cursor-help"
@@ -520,7 +559,7 @@ const differenceByDayOption = computed(() => {
                                     <Info class="h-3.5 w-3.5" />
                                 </button>
                                 <div
-                                    class="pointer-events-none absolute left-full top-0 ml-1.5 hidden w-56 rounded-md border border-gray-200/80 bg-white/90 px-2 py-1 text-left shadow-sm backdrop-blur-sm group-hover/source:block"
+                                    class="pointer-events-none absolute right-0 top-full mt-1.5 hidden w-[min(14rem,calc(100vw-2rem))] rounded-md border border-gray-200/80 bg-white/95 px-2 py-1 text-left shadow-sm backdrop-blur-sm group-hover/source:block group-focus-within/source:block"
                                 >
                                     <p class="mb-0.5 text-[9px] font-semibold uppercase tracking-wide text-gray-500 leading-none">
                                         Fuente
@@ -535,10 +574,10 @@ const differenceByDayOption = computed(() => {
                                     </div>
                                 </div>
                             </div>
-                            <p class="text-sm font-medium text-primary-dark pr-6">
+                            <p class="text-xs sm:text-sm font-medium text-primary-dark pr-6">
                                 Venta Ult. 7 días
                             </p>
-                            <p class="text-3xl font-bold text-primary-dark mt-1 tracking-tight">
+                            <p class="text-2xl sm:text-3xl font-bold text-primary-dark mt-1 tracking-tight tabular-nums">
                                 {{ formatKpi(displayKpis.venta_7d) }}
                             </p>
                             <p
@@ -549,9 +588,9 @@ const differenceByDayOption = computed(() => {
                             </p>
                         </div>
 
-                        <!-- Presupuesto Ult. 7 días — pendiente: validar frecuencia real de PPTOXBASE_2019 vs sync lun 06:00 -->
-                        <div class="relative rounded-xl border border-orange-200 bg-orange-50 p-3.5 shadow-2xs">
-                            <div class="group/source absolute right-2 top-2 z-10">
+                        <!-- Presupuesto Ult. 7 días — pendiente: validar frecuencia real de PPTOXBASE_2019 vs sync diario 06:00 -->
+                        <div class="relative rounded-xl border border-orange-200 bg-orange-50 p-3 sm:p-3.5 shadow-2xs overflow-visible">
+                            <div class="group/source absolute right-2 top-2 z-20">
                                 <button
                                     type="button"
                                     class="inline-flex h-5 w-5 items-center justify-center rounded-full text-orange-400 hover:text-orange-700 hover:bg-orange-100 transition-colors cursor-help"
@@ -560,7 +599,7 @@ const differenceByDayOption = computed(() => {
                                     <Info class="h-3.5 w-3.5" />
                                 </button>
                                 <div
-                                    class="pointer-events-none absolute right-full top-0 mr-1.5 hidden w-56 rounded-md border border-orange-200/80 bg-white/90 px-2 py-1 text-left shadow-sm backdrop-blur-sm group-hover/source:block"
+                                    class="pointer-events-none absolute right-0 top-full mt-1.5 hidden w-[min(14rem,calc(100vw-2rem))] rounded-md border border-orange-200/80 bg-white/95 px-2 py-1 text-left shadow-sm backdrop-blur-sm group-hover/source:block group-focus-within/source:block"
                                 >
                                     <p class="mb-0.5 text-[9px] font-semibold uppercase tracking-wide text-orange-600 leading-none">
                                         Fuente
@@ -575,24 +614,24 @@ const differenceByDayOption = computed(() => {
                                     </div>
                                 </div>
                             </div>
-                            <p class="text-sm font-medium text-orange-800 pr-6">
+                            <p class="text-xs sm:text-sm font-medium text-orange-800 pr-6">
                                 Presupuesto Ult. 7 días
                             </p>
-                            <p class="text-3xl font-bold text-orange-700/80 mt-1 tracking-tight">
+                            <p class="text-2xl sm:text-3xl font-bold text-orange-700/80 mt-1 tracking-tight tabular-nums">
                                 {{ formatKpi(displayKpis.presupuesto_7d) }}
                             </p>
                         </div>
 
                         <!-- Diferencia -->
                         <div
-                            class="relative rounded-xl border p-3.5 shadow-2xs"
+                            class="relative rounded-xl border p-3 sm:p-3.5 shadow-2xs overflow-visible"
                             :class="displayKpis.diferencia === null
                                 ? 'border-gray-200 bg-white'
                                 : displayKpis.diferencia >= 0
                                     ? 'border-green-200 bg-green-50'
                                     : 'border-red-200 bg-red-100/70'"
                         >
-                            <div class="group/source absolute right-2 top-2 z-10">
+                            <div class="group/source absolute right-2 top-2 z-20">
                                 <button
                                     type="button"
                                     class="inline-flex h-5 w-5 items-center justify-center rounded-full text-gray-400 hover:text-primary-dark hover:bg-white/70 transition-colors cursor-help"
@@ -601,7 +640,7 @@ const differenceByDayOption = computed(() => {
                                     <Info class="h-3.5 w-3.5" />
                                 </button>
                                 <div
-                                    class="pointer-events-none absolute left-full top-0 ml-1.5 hidden w-56 rounded-md border border-gray-200/80 bg-white/90 px-2 py-1 text-left shadow-sm backdrop-blur-sm group-hover/source:block"
+                                    class="pointer-events-none absolute right-0 top-full mt-1.5 hidden w-[min(14rem,calc(100vw-2rem))] rounded-md border border-gray-200/80 bg-white/95 px-2 py-1 text-left shadow-sm backdrop-blur-sm group-hover/source:block group-focus-within/source:block"
                                 >
                                     <p class="mb-0.5 text-[9px] font-semibold uppercase tracking-wide text-gray-500 leading-none">
                                         Fuente
@@ -617,7 +656,7 @@ const differenceByDayOption = computed(() => {
                                 </div>
                             </div>
                             <p
-                                class="text-sm font-medium pr-6"
+                                class="text-xs sm:text-sm font-medium pr-6"
                                 :class="displayKpis.diferencia === null
                                     ? 'text-gray-500'
                                     : displayKpis.diferencia >= 0 ? 'text-green-700' : 'text-red-600'"
@@ -625,7 +664,7 @@ const differenceByDayOption = computed(() => {
                                 Diferencia
                             </p>
                             <p
-                                class="text-3xl font-bold mt-1 tracking-tight"
+                                class="text-2xl sm:text-3xl font-bold mt-1 tracking-tight tabular-nums"
                                 :class="displayKpis.diferencia === null
                                     ? 'text-gray-400'
                                     : displayKpis.diferencia >= 0 ? 'text-green-700' : 'text-red-600'"
@@ -644,8 +683,8 @@ const differenceByDayOption = computed(() => {
                         </div>
 
                         <!-- Presupuesto Hoy — pendiente: misma consulta PPTOXBASE_2019 / sync -->
-                        <div class="relative rounded-xl border border-orange-200 bg-orange-50 p-3.5 shadow-2xs">
-                            <div class="group/source absolute right-2 top-2 z-10">
+                        <div class="relative rounded-xl border border-orange-200 bg-orange-50 p-3 sm:p-3.5 shadow-2xs overflow-visible">
+                            <div class="group/source absolute right-2 top-2 z-20">
                                 <button
                                     type="button"
                                     class="inline-flex h-5 w-5 items-center justify-center rounded-full text-orange-400 hover:text-orange-700 hover:bg-orange-100 transition-colors cursor-help"
@@ -654,7 +693,7 @@ const differenceByDayOption = computed(() => {
                                     <Info class="h-3.5 w-3.5" />
                                 </button>
                                 <div
-                                    class="pointer-events-none absolute right-full top-0 mr-1.5 hidden w-56 rounded-md border border-orange-200/80 bg-white/90 px-2 py-1 text-left shadow-sm backdrop-blur-sm group-hover/source:block"
+                                    class="pointer-events-none absolute right-0 top-full mt-1.5 hidden w-[min(14rem,calc(100vw-2rem))] rounded-md border border-orange-200/80 bg-white/95 px-2 py-1 text-left shadow-sm backdrop-blur-sm group-hover/source:block group-focus-within/source:block"
                                 >
                                     <p class="mb-0.5 text-[9px] font-semibold uppercase tracking-wide text-orange-600 leading-none">
                                         Fuente
@@ -669,10 +708,10 @@ const differenceByDayOption = computed(() => {
                                     </div>
                                 </div>
                             </div>
-                            <p class="text-sm font-medium text-orange-800 pr-6">
+                            <p class="text-xs sm:text-sm font-medium text-orange-800 pr-6">
                                 Presupuesto Hoy
                             </p>
-                            <p class="text-3xl font-bold text-orange-700/80 mt-1 tracking-tight">
+                            <p class="text-2xl sm:text-3xl font-bold text-orange-700/80 mt-1 tracking-tight tabular-nums">
                                 {{ formatKpi(displayKpis.presupuesto_hoy) }}
                             </p>
                         </div>
@@ -683,45 +722,73 @@ const differenceByDayOption = computed(() => {
             <!-- Contenedor de Gráficos + Filtros por segmento -->
             <section class="rounded-2xl bg-white border border-gray-200 shadow-xs overflow-hidden">
                 <!-- Cabecera de filtros -->
-                <div class="px-5 py-3.5 border-b border-gray-200 flex flex-col md:flex-row md:items-center md:justify-between gap-3">
-                    <h2 class="text-sm font-semibold text-gray-700">
-                        Venta vs Presupuesto
-                    </h2>
+                <div class="px-3 sm:px-5 py-3 sm:py-3.5 border-b border-gray-200 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+                    <div class="flex items-center gap-2 shrink-0">
+                        <h2 class="text-sm font-semibold text-gray-700">
+                            Venta vs Presupuesto
+                        </h2>
+                        <div class="group/source relative z-10">
+                            <button
+                                type="button"
+                                class="inline-flex h-5 w-5 items-center justify-center rounded-full text-gray-400 hover:text-primary-dark hover:bg-primary-light/60 transition-colors cursor-help"
+                                aria-label="Fuente de datos de gráficos y filtro"
+                            >
+                                <Info class="h-3.5 w-3.5" />
+                            </button>
+                            <div
+                                class="pointer-events-none absolute left-0 sm:left-full top-full sm:top-0 mt-1.5 sm:mt-0 sm:ml-1.5 hidden w-[min(16rem,calc(100vw-2rem))] rounded-md border border-gray-200/80 bg-white/95 px-2 py-1 text-left shadow-sm backdrop-blur-sm group-hover/source:block group-focus-within/source:block"
+                            >
+                                <p class="mb-0.5 text-[9px] font-semibold uppercase tracking-wide text-gray-500 leading-none">
+                                    Fuente
+                                </p>
+                                <div
+                                    v-for="(row, idx) in kpiSources.charts.rows"
+                                    :key="`charts-src-${idx}`"
+                                    class="grid grid-cols-[4.75rem_1fr] gap-x-1 leading-none"
+                                >
+                                    <span class="text-[10px] font-lato text-gray-400 py-px">{{ row.label }}</span>
+                                    <span class="text-[10px] font-lato text-gray-700 break-all py-px">{{ row.value }}</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
 
-                    <div class="flex flex-wrap items-center gap-2">
+                    <div class="flex items-center gap-2 min-w-0">
                         <button
                             type="button"
                             title="Limpiar filtro"
-                            class="inline-flex items-center justify-center w-8 h-8 rounded-full border border-gray-300 bg-white text-primary-dark hover:bg-primary-light hover:border-primary transition-colors cursor-pointer"
+                            class="inline-flex shrink-0 items-center justify-center w-8 h-8 rounded-full border border-gray-300 bg-white text-primary-dark hover:bg-primary-light hover:border-primary transition-colors cursor-pointer"
                             @click="resetSegment"
                         >
                             <RefreshCw class="w-4 h-4" />
                         </button>
 
-                        <button
-                            v-for="segment in overview.segments"
-                            :key="segment"
-                            type="button"
-                            class="rounded-full border px-4 py-1.5 text-xs font-semibold tracking-wide transition-colors cursor-pointer"
-                            :class="selectedSegment === segment
-                                ? 'border-primary-dark bg-primary-dark text-white shadow-xs'
-                                : 'border-gray-300 bg-white text-gray-600 hover:border-primary hover:bg-primary-light hover:text-primary-dark'"
-                            @click="toggleSegment(segment)"
-                        >
-                            {{ segment }}
-                        </button>
+                        <div class="flex flex-nowrap sm:flex-wrap items-center gap-1.5 sm:gap-2 overflow-x-auto pb-0.5 -mr-1 pr-1">
+                            <button
+                                v-for="segment in overview.segments"
+                                :key="segment"
+                                type="button"
+                                class="shrink-0 rounded-full border px-3 sm:px-4 py-1.5 text-xs font-semibold tracking-wide transition-colors cursor-pointer"
+                                :class="selectedSegment === segment
+                                    ? 'border-primary-dark bg-primary-dark text-white shadow-xs'
+                                    : 'border-gray-300 bg-white text-gray-600 hover:border-primary hover:bg-primary-light hover:text-primary-dark'"
+                                @click="toggleSegment(segment)"
+                            >
+                                {{ segment }}
+                            </button>
+                        </div>
                     </div>
                 </div>
 
                 <!-- Gráfico 1: Venta vs Presupuesto -->
-                <div class="px-4 pt-3 pb-1">
+                <div class="px-2 sm:px-4 pt-3 pb-1">
                     <p
                         v-if="sourceErrors.venta"
                         class="mb-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-lato text-red-600 break-words"
                     >
                         {{ sourceErrors.venta }}
                     </p>
-                    <div class="w-full h-60">
+                    <div class="w-full h-52 sm:h-60 lg:h-72">
                         <VChart
                             :option="salesVsBudgetOption"
                             autoresize
@@ -732,22 +799,22 @@ const differenceByDayOption = computed(() => {
                 </div>
 
                 <!-- Banda compartida de mes + título Diferencia por día -->
-                <div class="px-4 py-1.5 bg-gray-50 border-y border-gray-200 flex items-center justify-between gap-2">
+                <div class="px-3 sm:px-4 py-1.5 bg-gray-50 border-y border-gray-200 flex flex-wrap items-center justify-between gap-2">
                     <span class="text-xs font-semibold text-gray-600">
                         Diferencia por día
                     </span>
                     <span class="inline-flex items-center rounded-full bg-primary-light px-3 py-0.5 text-xs font-semibold capitalize tracking-wide text-primary-dark">
                         {{ overview.monthLabel }}
                     </span>
-                    <span class="hidden md:inline text-[11px] font-lato text-gray-500">
+                    <span class="hidden sm:inline text-[11px] font-lato text-gray-500 w-full sm:w-auto text-center sm:text-left">
                         <span class="text-green-600 font-semibold">▲</span> Sobre ppto ·
                         <span class="text-red-600 font-semibold">▼</span> Bajo ppto
                     </span>
                 </div>
 
                 <!-- Gráfico 2: Diferencia por día -->
-                <div class="px-4 pt-1 pb-3">
-                    <div class="w-full h-48">
+                <div class="px-2 sm:px-4 pt-1 pb-3">
+                    <div class="w-full h-52 sm:h-48 lg:h-56">
                         <VChart
                             :option="differenceByDayOption"
                             autoresize

@@ -1,18 +1,26 @@
 -- =============================================================================
 -- Unito Ventas · sqlsrv_tienda (Infosap)
+-- Schema: unito_ventas
 -- Nomenclatura: usp_unito_ventas_*
 --
 -- SP: venta diaria por usuario Infosap (sin bolsas) en un rango de fechas.
--- Consumido por TiendaSalesRepository::SP_VENTA_DIARIA_USUARIO
+-- Consumido por TiendaSalesRepository (EXEC unito_ventas.usp_...)
 -- Uso Pág. 01: @from = hoy-7, @to = hoy-1
--- Replicar en cada BD Infosap de tienda.
+-- Replicar en cada BD Infosap de tienda (ej. DBINFOSAP_LANO1).
 -- =============================================================================
 
-IF OBJECT_ID(N'dbo.usp_unito_ventas_venta_diaria_usuario', N'P') IS NOT NULL
-    DROP PROCEDURE dbo.usp_unito_ventas_venta_diaria_usuario;
+USE DBINFOSAP_LANO1;
 GO
 
-CREATE PROCEDURE dbo.usp_unito_ventas_venta_diaria_usuario
+IF NOT EXISTS (SELECT 1 FROM sys.schemas WHERE name = N'unito_ventas')
+    EXEC(N'CREATE SCHEMA unito_ventas AUTHORIZATION dbo');
+GO
+
+IF OBJECT_ID(N'unito_ventas.usp_unito_ventas_venta_diaria_usuario', N'P') IS NOT NULL
+    DROP PROCEDURE unito_ventas.usp_unito_ventas_venta_diaria_usuario;
+GO
+
+CREATE PROCEDURE unito_ventas.usp_unito_ventas_venta_diaria_usuario
     @from date,
     @to   date
 AS
@@ -59,7 +67,7 @@ BEGIN
 END;
 GO
 
--- Ejemplo (Pág. 01, si hoy = 2026-03-10):
--- EXEC dbo.usp_unito_ventas_venta_diaria_usuario
+-- Prueba (ajusta fechas):
+-- EXEC unito_ventas.usp_unito_ventas_venta_diaria_usuario
 --      @from = '2026-03-03',
 --      @to   = '2026-03-09';

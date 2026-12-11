@@ -1,17 +1,24 @@
 -- =============================================================================
--- Unito Ventas · objeto Infosap (sqlsrv_tienda)
+-- Unito Ventas · sqlsrv_tienda (Infosap)
+-- Schema: unito_ventas
 -- Nomenclatura: uvw_unito_ventas_*  (vistas)  |  usp_unito_ventas_*  (SPs)
 --
--- Vista: venta diaria por usuario Infosap (sin bolsas), con histórico.
--- Unito filtra el rango (hoy-7 … hoy-1) en el WHERE.
--- Replicar este script en cada BD Infosap de tienda.
+-- Vista OPCIONAL (misma lógica que el SP). La app Pág. 01 usa el SP, no esta vista.
+-- Útil para pruebas / reportes ad hoc en DataGrip.
 -- =============================================================================
 
-IF OBJECT_ID(N'dbo.uvw_unito_ventas_venta_diaria_usuario', N'V') IS NOT NULL
-    DROP VIEW dbo.uvw_unito_ventas_venta_diaria_usuario;
+USE DBINFOSAP_LANO1;
 GO
 
-CREATE VIEW dbo.uvw_unito_ventas_venta_diaria_usuario
+IF NOT EXISTS (SELECT 1 FROM sys.schemas WHERE name = N'unito_ventas')
+    EXEC(N'CREATE SCHEMA unito_ventas AUTHORIZATION dbo');
+GO
+
+IF OBJECT_ID(N'unito_ventas.uvw_unito_ventas_venta_diaria_usuario', N'V') IS NOT NULL
+    DROP VIEW unito_ventas.uvw_unito_ventas_venta_diaria_usuario;
+GO
+
+CREATE VIEW unito_ventas.uvw_unito_ventas_venta_diaria_usuario
 AS
 SELECT
     CONVERT(date, b.moc_fechdocu) AS fecha,
@@ -48,8 +55,8 @@ GROUP BY
     usu.par_desusuario + CASE r.mca_codigo WHEN '1285' THEN ' TG' ELSE '' END;
 GO
 
--- Uso desde Unito:
+-- Prueba:
 -- SELECT fecha, usuario_infosap, monto
--- FROM dbo.uvw_unito_ventas_venta_diaria_usuario
--- WHERE fecha BETWEEN @from AND @to
+-- FROM unito_ventas.uvw_unito_ventas_venta_diaria_usuario
+-- WHERE fecha BETWEEN '2026-03-03' AND '2026-03-09'
 -- ORDER BY fecha, usuario_infosap;

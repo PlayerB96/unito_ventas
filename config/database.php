@@ -126,6 +126,8 @@ return [
             'prefix_indexes' => true,
             'encrypt' => env('DB_TIENDA_ENCRYPT', 'no'),
             'trust_server_certificate' => env('DB_TIENDA_TRUST_CERT', 'true'),
+            // Schema de objetos Unito (SPs/vistas); no es el schema por defecto de SQLSRV.
+            'unito_schema' => env('DB_TIENDA_SCHEMA', 'unito_ventas'),
         ],
 
         'sqlsrv_central' => [
