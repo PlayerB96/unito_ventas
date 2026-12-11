@@ -19,23 +19,56 @@ Plataforma modular de reportes BI en tienda (**100% LAN / sin conexión a Intern
 - Composer `2.x`
 - Node.js `20+` y npm (solo para compilar assets en desarrollo/CI; en servidores de tienda solo se despliega `public/build`)
 
-## Configuración rápida
+## Configuración rápida (local sin Docker)
 
 ```bash
 cp .env.example .env
 php artisan key:generate
-php artisan migrate
+touch database/database.sqlite
+php artisan migrate --seed
+php artisan reports:sync
 npm run build
 ```
 
 Configura en `.env` el identificador de tienda (`STORE_BASE_CODE`, `STORE_NAME`) y las credenciales de las conexiones `DB_TIENDA_*`, `DB_CENTRAL_SQLSRV_*` y `DB_CENTRAL_MYSQL_*`.
 
+## Docker
+
+Al levantar el contenedor, el entrypoint hace automáticamente:
+
+1. Crear SQLite si no existe (`touch` del archivo de `DB_DATABASE`)
+2. `php artisan migrate --force`
+3. `php artisan db:seed --force` (admin / coordinador, roles, catálogo)
+4. `php artisan reports:sync` (si falla la LAN central, el contenedor **sigue** arrancando)
+
+```bash
+# Desarrollo (código montado + Xdebug)
+echo 'COMPOSE_FILE=compose.yml:compose.dev.yml' >> .env
+# Asegura APP_KEY y credenciales LAN en .env
+docker compose up -d --build
+# App: http://127.0.0.1:8088  (UNITO_VENTAS_HTTP_PORT)
+
+# Solo producción/tienda (imagen baked)
+# COMPOSE_FILE=compose.yml
+docker compose up -d --build
+```
+
+Desactivar pasos del bootstrap (opcionales):
+
+| Variable | Default | Efecto |
+| :--- | :--- | :--- |
+| `BOOTSTRAP_MIGRATE` | `true` | Migraciones al arranque |
+| `BOOTSTRAP_SEED` | `true` | Seeders al arranque |
+| `BOOTSTRAP_SYNC` | `true` | `reports:sync` al arranque |
+
 ## Comandos útiles
 
 | Acción | Comando |
 | :--- | :--- |
+| Docker (dev) | `docker compose up -d --build` |
 | Servidor dev backend | `php artisan serve` |
 | Servidor dev Vite | `npm run dev` |
+| Sync presupuesto | `php artisan reports:sync` |
 | Build producción offline | `npm run build` |
 | Type-check Vue/TS | `npm run type-check` |
 | Análisis estático PHP | `composer analyse` |
